@@ -600,7 +600,14 @@
                 </select>
               </div>
             </div>
-            <div class="s-row" style="margin-top:8px; border-top:1px solid var(--border); border-bottom:none; padding-bottom:0">
+            <div class="s-row" style="margin-top:8px; border-top:1px solid var(--border)">
+              <div>
+                <div class="s-title">Освобождать чат в Codex Desktop автоматически</div>
+                <div class="s-desc">Временно закрывает Codex Desktop, когда чат закончил ход (иначе Codex блокирует запись в чат), и открывает обратно после эстафеты</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="relayAutoCloseCodex" checked /><span class="slider"></span></label>
+            </div>
+            <div class="s-row" style="border-bottom:none; padding-bottom:0">
               <div>
                 <div class="s-title">Авто-одобрение действий</div>
                 <div class="s-desc">Чтобы агент не зависал ночью на подтверждениях команд</div>
@@ -1087,6 +1094,7 @@
     document.getElementById('relayModel').value = rd.model_override || '';
     document.getElementById('relayEffort').value = rd.effort_override || '';
     document.getElementById('relayAutoReview').checked = rd.auto_review !== false;
+    document.getElementById('relayAutoCloseCodex').checked = rd.auto_close_codex !== false;
     const awakeOn = !!cfg.keep_pc_awake;
     document.getElementById('sideAwakeSwitch').checked = awakeOn;
     document.getElementById('relayKeepAwake').checked = awakeOn || rd.keep_awake !== false;
@@ -1353,7 +1361,8 @@
       effort_override: document.getElementById('relayEffort').value,
       auto_review: document.getElementById('relayAutoReview').checked,
       stop_at_hhmm: document.getElementById('relayStopTime').value.trim(),
-      keep_awake: document.getElementById('relayKeepAwake').checked
+      keep_awake: document.getElementById('relayKeepAwake').checked,
+      auto_close_codex: document.getElementById('relayAutoCloseCodex').checked
     };
     if (!payload.thread_id) { toast('Выберите чат Codex Desktop', 'warn'); return; }
     if (!payload.account_ids.length) { toast('Включите хотя бы один аккаунт', 'warn'); return; }

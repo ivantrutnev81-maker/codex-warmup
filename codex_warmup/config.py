@@ -59,6 +59,7 @@ class RelayDefaultsConfig:
     auto_review: bool = True
     stop_at_hhmm: str = "08:00"
     keep_awake: bool = True
+    auto_close_codex: bool = True
     account_order: list[str] = field(default_factory=list)
 
 
@@ -162,6 +163,7 @@ class AppConfig:
                 "auto_review": self.relay_defaults.auto_review,
                 "stop_at_hhmm": self.relay_defaults.stop_at_hhmm,
                 "keep_awake": self.relay_defaults.keep_awake,
+                "auto_close_codex": self.relay_defaults.auto_close_codex,
                 "account_order": self.relay_defaults.account_order,
             },
             "log_max_bytes": self.log_max_bytes,
@@ -291,6 +293,7 @@ def load_config(config_path: pathlib.Path | None = None) -> AppConfig:
             auto_review=bool(rd.get("auto_review", True)),
             stop_at_hhmm=str(rd.get("stop_at_hhmm", "08:00")),
             keep_awake=bool(rd.get("keep_awake", True)),
+            auto_close_codex=bool(rd.get("auto_close_codex", True)),
             account_order=list(rd.get("account_order", [])),
         )
 

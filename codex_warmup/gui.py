@@ -439,6 +439,7 @@ class WebApi:
             rd.auto_review = bool(payload.get("auto_review", rd.auto_review))
             rd.stop_at_hhmm = str(payload.get("stop_at_hhmm", rd.stop_at_hhmm))
             rd.keep_awake = bool(payload.get("keep_awake", rd.keep_awake))
+            rd.auto_close_codex = bool(payload.get("auto_close_codex", rd.auto_close_codex))
             if isinstance(payload.get("account_order"), list):
                 rd.account_order = [str(x) for x in payload["account_order"]]
             save_config(cfg, self._config_path)
@@ -467,6 +468,7 @@ class WebApi:
                 auto_review=bool(payload.get("auto_review", True)),
                 stop_at_hhmm=str(payload.get("stop_at_hhmm") or ""),
                 keep_awake=bool(payload.get("keep_awake", True)),
+                auto_close_codex=bool(payload.get("auto_close_codex", True)),
             )
         except Exception as exc:
             return {"ok": False, "error": f"Некорректные параметры: {exc}"}

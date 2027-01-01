@@ -15,12 +15,22 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+if os.name == "nt":
+    import msvcrt
+
 from .codex_client import CREATE_NO_WINDOW, find_codex_exe, probe_rate_limits
 from .config import AppConfig
-from .lock import FileLock
 from .notify import send_toast
 from .security import redact_text
-from .switcher import SwitcherAccount, load_accounts, switch_active_account, sync_refreshed_tokens
+from .switcher import (
+    SwitcherAccount,
+    is_codex_desktop_running,
+    load_accounts,
+    start_codex_desktop,
+    stop_codex_desktop,
+    switch_active_account,
+    sync_refreshed_tokens,
+)
 
 logger = logging.getLogger("codex_warmup.relay")
 
@@ -37,6 +47,44 @@ def _set_keep_awake(enable: bool) -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(flags)
     except Exception:
         pass
+
+
+def is_thread_locked(thread_id: str) -> bool:
+    """Check if another process (e.g., Codex Desktop app-server) holds the writer lock for thread_id."""
+    lock_file = pathlib.Path.home() / ".codex" / "thread-writer-locks" / f"{thread_id}.lock"
+    if not lock_file.exists():
+        return False
+    if os.name != "nt":
+        return False
+    try:
+        with open(lock_file, "r+b") as f:
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                return False
+            except OSError:
+                return True
+    except OSError:
+        return True
+
+
+def get_thread_cwd(thread_id: str) -> str | None:
+    """Read the saved working directory (cwd) of a thread from state_5.sqlite."""
+    db_path = pathlib.Path.home() / ".codex" / "state_5.sqlite"
+    if not db_path.exists():
+        return None
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+        cur = con.cursor()
+        row = cur.execute("SELECT cwd FROM threads WHERE id = ?", (thread_id,)).fetchone()
+        con.close()
+        if row and row[0]:
+            cleaned = str(row[0]).replace("\\\\?\\", "")
+            if pathlib.Path(cleaned).exists():
+                return cleaned
+        return None
+    except Exception:
+        return None
 
 
 @dataclass
@@ -83,7 +131,8 @@ class RelayConfig:
     auto_review: bool = True
     stop_at_hhmm: str = "08:00"
     keep_awake: bool = True
-    turn_timeout_sec: int = 3600
+    auto_close_codex: bool = True  # temporarily close Codex Desktop to release thread-writer lock, reopen when done
+    turn_timeout_sec: int = 18000  # up to 5 hours for persistent reasoning turns
 
 
 def list_codex_threads(limit: int = 40) -> list[CodexThreadInfo]:
@@ -229,7 +278,13 @@ class RelayRunner:
         self._current_proc: subprocess.Popen | None = None
         self._thread: threading.Thread | None = None
         self.logs: list[str] = []
-        self.status_dict: dict = {"running": False, "text": "Остановлено", "cycle": 0, "max_cycles": relay_cfg.max_cycles, "active_account": ""}
+        self.status_dict: dict = {
+            "running": False,
+            "text": "Остановлено",
+            "cycle": 0,
+            "max_cycles": relay_cfg.max_cycles,
+            "active_account": "",
+        }
 
     @property
     def is_running(self) -> bool:
@@ -270,8 +325,8 @@ class RelayRunner:
         safe = redact_text(msg)
         line = f"[{ts}] {safe}"
         self.logs.append(line)
-        if len(self.logs) > 400:
-            self.logs = self.logs[-300:]
+        if len(self.logs) > 500:
+            self.logs = self.logs[-350:]
         logger.info("[RELAY] %s", safe)
         try:
             self.on_log(line)
@@ -296,12 +351,61 @@ class RelayRunner:
             if age >= threshold:
                 return True
             wait_left = max(5, min(30, threshold - age))
+            self._emit_state(True, f"Чат ещё работает в Codex — жду завершения ({age}с тишины)...", 0, "")
             self._log(f"Чат ещё активен (обновлялся {age}с назад). Жду {wait_left}с...")
             if not self._sleep_interruptible(wait_left):
                 return False
         return False
 
-    def _run_resume_turn(self, codex_exe: str, account: SwitcherAccount) -> tuple[bool, str]:
+    def _ensure_thread_unlocked(self) -> tuple[bool, bool]:
+        """Ensure no other process (like Codex Desktop) holds the writer lock on the target thread.
+
+        Returns (unlocked_ok, did_close_desktop).
+        """
+        if not is_thread_locked(self.relay_cfg.thread_id):
+            return True, False
+
+        if not self.relay_cfg.auto_close_codex:
+            self._log(
+                "Чат заблокирован открытым Codex Desktop (active writer). "
+                "Закройте Codex Desktop вручную или включите авто-закрытие Codex Desktop в параметрах эстафеты."
+            )
+            return False, False
+
+        if not is_codex_desktop_running():
+            self._log("Файл блокировки чата занят другим процессом; жду освобождения...")
+            for _ in range(10):
+                if not is_thread_locked(self.relay_cfg.thread_id):
+                    return True, False
+                if not self._sleep_interruptible(2):
+                    return False, False
+            return False, False
+
+        self._log(
+            "Чат удерживается открытым Codex Desktop (thread-writer-lock). "
+            "Временно закрываю Codex Desktop для переключения аккаунта и продолжения чата "
+            "(открою обратно автоматически после завершения эстафеты)..."
+        )
+        ok, msg = stop_codex_desktop(wait_timeout_sec=10.0)
+        if not ok:
+            self._log(f"Не удалось закрыть Codex Desktop: {msg}")
+            return False, False
+
+        # Wait up to 8s for OS handles on .lock file to finish releasing
+        for _ in range(16):
+            if not is_thread_locked(self.relay_cfg.thread_id):
+                self._log("Блокировка чата освобождена — передаю управление эстафете.")
+                return True, True
+            time.sleep(0.5)
+
+        self._log("После закрытия Codex Desktop блокировка чата всё ещё занята.")
+        return False, True
+
+    def _run_resume_turn(self, codex_exe: str, account: SwitcherAccount) -> tuple[bool, bool, str]:
+        """Run `codex exec resume <thread_id> <prompt>`.
+
+        Returns (ok, is_lock_conflict, summary_text).
+        """
         cmd = [
             codex_exe,
             "exec",
@@ -319,11 +423,13 @@ class RelayRunner:
         cmd.append(self.relay_cfg.thread_id)
         cmd.append(self.relay_cfg.prompt)
 
+        thread_cwd = get_thread_cwd(self.relay_cfg.thread_id)
         self._log(f"Отправляю в чат {self.relay_cfg.thread_id[:8]} от {account.label}: «{self.relay_cfg.prompt}»")
         started = time.monotonic()
 
         proc = subprocess.Popen(
             cmd,
+            cwd=thread_cwd,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -336,6 +442,7 @@ class RelayRunner:
 
         errors: list[str] = []
         last_msg = ""
+        tool_count = 0
 
         try:
             assert proc.stdout is not None
@@ -343,10 +450,10 @@ class RelayRunner:
             while True:
                 if self._stop_event.is_set():
                     proc.terminate()
-                    return False, "остановлено пользователем"
+                    return False, False, "остановлено пользователем"
                 if time.monotonic() > deadline:
                     proc.terminate()
-                    return False, f"таймаут хода ({self.relay_cfg.turn_timeout_sec}с)"
+                    return False, False, f"таймаут хода ({round(self.relay_cfg.turn_timeout_sec / 60)} мин)"
                 line = proc.stdout.readline()
                 if not line:
                     if proc.poll() is not None:
@@ -361,18 +468,26 @@ class RelayRunner:
                 except json.JSONDecodeError:
                     continue
                 ev_type = str(ev.get("type") or "")
-                if ev_type in ("error", "turn.failed"):
+                if ev_type == "turn.started":
+                    self._log(f"  ↳ {account.label}: ход стартовал, агент приступил к работе...")
+                elif ev_type in ("error", "turn.failed"):
                     m = ev.get("message") or (ev.get("error") or {}).get("message") or str(ev)
                     errors.append(str(m))
                 elif ev_type == "item.completed":
                     item = ev.get("item") or {}
-                    if item.get("type") in ("agent_message", "message"):
+                    itype = str(item.get("type") or "")
+                    if itype in ("agent_message", "message"):
                         txt = (item.get("text") or "").strip()
                         if txt:
-                            last_msg = txt[:160].replace("\n", " ")
+                            last_msg = txt[:180].replace("\n", " ")
+                            self._log(f"  ↳ {account.label}: {last_msg}")
+                    elif itype in ("command_execution", "mcp_tool_call", "file_change"):
+                        tool_count += 1
+                        if tool_count == 1 or tool_count % 5 == 0:
+                            self._log(f"  ↳ {account.label}: выполнено действий: {tool_count}...")
 
-            rc = proc.wait(timeout=10)
-            stderr_tail = (proc.stderr.read() if proc.stderr else "").strip()[-300:]
+            rc = proc.wait(timeout=15)
+            stderr_tail = (proc.stderr.read() if proc.stderr else "").strip()[-400:]
         finally:
             self._current_proc = None
             auth_file = pathlib.Path(self.cfg.codex_auth_file)
@@ -384,14 +499,20 @@ class RelayRunner:
 
         dur_min = round((time.monotonic() - started) / 60, 1)
         if rc == 0 and not errors:
-            summary = f"ход завершён за {dur_min} мин" + (f" | ответ: {last_msg}" if last_msg else "")
-            return True, summary
+            summary = f"ход завершён за {dur_min} мин (действий: {tool_count})" + (
+                f" | ответ: {last_msg}" if last_msg else ""
+            )
+            return True, False, summary
 
         err_text = redact_text(" | ".join(errors) or stderr_tail or f"exit code {rc}")
-        return False, f"ошибка/лимит за {dur_min} мин: {err_text}"
+        is_lock = "already has an active writer" in err_text.lower() or "thread-store conflict" in err_text.lower()
+        return False, is_lock, f"ошибка/лимит за {dur_min} мин: {err_text}"
 
     def _run_loop(self) -> None:
         started_dt = datetime.datetime.now()
+        closed_desktop_for_relay = False
+        codex_exe: str | None = None
+
         if self.relay_cfg.keep_awake:
             _set_keep_awake(True)
             self._log("Защита от сна Windows включена на время эстафеты.")
@@ -421,6 +542,7 @@ class RelayRunner:
             last_acc_id = next((a.id for a in candidates if a.is_active_in_switcher), None)
 
             cycle = 0
+            lock_retry_count = 0
             while cycle < self.relay_cfg.max_cycles:
                 if self._stop_event.is_set():
                     break
@@ -432,6 +554,10 @@ class RelayRunner:
 
                 if not self._wait_for_thread_idle():
                     break
+
+                # Reload fresh account tokens before probing
+                fresh_map = {a.id: a for a in load_accounts(self.cfg)}
+                candidates = [fresh_map.get(c.id, c) for c in candidates]
 
                 chosen, earliest_reset = _pick_next_available_account(
                     self.cfg,
@@ -453,7 +579,6 @@ class RelayRunner:
                                 f"завершаю эстафету (ПК в сон не переводится)."
                             )
                             break
-                        # Sleep cleanly until earliest reset (+35s buffer), capped at 10m chunks so stop_at_hhmm stays responsive
                         wait_to_reset = (earliest_reset - now_ts) + 35
                         sleep_s = min(600, max(30, wait_to_reset))
                         rem_min = max(1, round((earliest_reset - now_ts) / 60))
@@ -476,10 +601,24 @@ class RelayRunner:
                         break
                     continue
 
-                cycle += 1
-                self._log(f"═══ Ход {cycle}/{self.relay_cfg.max_cycles} ({self.relay_cfg.trigger_mode}) ═══")
-                switch_active_account(self.cfg, chosen)
+                # Release Codex Desktop writer lock on the idle thread BEFORE switching & resuming
+                unlocked, did_close = self._ensure_thread_unlocked()
+                if did_close:
+                    closed_desktop_for_relay = True
+                if not unlocked:
+                    lock_retry_count += 1
+                    self._emit_state(True, "Ожидание освобождения чата (закрыть Codex Desktop)...", cycle, "")
+                    if not self._sleep_interruptible(30):
+                        break
+                    continue
+                lock_retry_count = 0
+
+                # Switch active account WITHOUT reopening Codex Desktop (reopening would re-lock the thread!)
+                switch_active_account(self.cfg, chosen, restart_desktop=False)
                 last_acc_id = chosen.id
+
+                cycle += 1
+                self._log(f"═══ Ход {cycle}/{self.relay_cfg.max_cycles} ({self.relay_cfg.trigger_mode}) • {chosen.label} ═══")
                 self._emit_state(True, f"Ход {cycle}/{self.relay_cfg.max_cycles}: кодит {chosen.label}...", cycle, chosen.label)
 
                 if self.cfg.notifications.on_relay:
@@ -490,8 +629,17 @@ class RelayRunner:
                         is_error=False,
                     )
 
-                ok, detail = self._run_resume_turn(codex_exe, chosen)
+                ok, is_lock_conflict, detail = self._run_resume_turn(codex_exe, chosen)
                 self._log(f"Результат ({chosen.label}): {detail}")
+
+                if is_lock_conflict:
+                    # Do not burn a cycle on transient writer-lock conflict!
+                    cycle -= 1
+                    lock_retry_count += 1
+                    self._log("Конфликт блокировки чата — счётчик ходов не списан, повторяю через 15с...")
+                    if not self._sleep_interruptible(15):
+                        break
+                    continue
 
                 if self._stop_event.is_set():
                     break
@@ -518,7 +666,10 @@ class RelayRunner:
         except Exception as exc:
             self._log(f"Критическая ошибка эстафеты: {exc}")
         finally:
-            # Release keep-awake ONLY if user didn't enable global keep_pc_awake toggle
+            if closed_desktop_for_relay:
+                self._log("Открываю Codex Desktop обратно на актуальном аккаунте...")
+                ok_r, msg_r = start_codex_desktop(codex_exe)
+                self._log(f"Codex Desktop: {msg_r}")
             if self.relay_cfg.keep_awake and not self.cfg.keep_pc_awake:
                 _set_keep_awake(False)
             self._emit_state(False, "Остановлено", 0, "")

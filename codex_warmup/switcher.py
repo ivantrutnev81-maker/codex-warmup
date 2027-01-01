@@ -12,6 +12,7 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -539,15 +540,37 @@ def switch_active_account(cfg: AppConfig, account: SwitcherAccount, restart_desk
     return True, msg
 
 
-def restart_codex_desktop(codex_exe: str | None = None) -> tuple[bool, str]:
-    """Gracefully restart Codex Desktop (OpenAI.Codex MSIX app) so it picks up the new auth.json."""
+def is_codex_desktop_running() -> bool:
+    """Return True if OpenAI.Codex Desktop (ChatGPT.exe or its codex app-server) is running."""
+    if os.name != "nt":
+        return False
+    try:
+        ps = (
+            "$p = Get-Process -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.Path -and $_.Path -like '*OpenAI.Codex*' -and $_.ProcessName -in @('ChatGPT','Codex','codex') }; "
+            "if ($p) { 'YES' } else { 'NO' }"
+        )
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        return "YES" in (proc.stdout or "")
+    except Exception:
+        return False
+
+
+def stop_codex_desktop(wait_timeout_sec: float = 8.0) -> tuple[bool, str]:
+    """Stop Codex Desktop (ChatGPT.exe and its bundled codex app-server/code-mode children) and wait for exit."""
     if os.name != "nt":
         return False, "поддерживается только на Windows"
     try:
-        # Stop running Codex Desktop GUI processes (only those inside OpenAI.Codex install dir)
         ps_stop = (
             "Get-Process -ErrorAction SilentlyContinue | "
-            "Where-Object { $_.Path -and $_.Path -like '*OpenAI.Codex*' -and $_.ProcessName -in @('ChatGPT','Codex') } | "
+            "Where-Object { $_.Path -and $_.Path -like '*OpenAI.Codex*' -and "
+            "$_.ProcessName -in @('ChatGPT','Codex','codex','codex-code-mode-host','codex-computer-use-swift') } | "
             "Stop-Process -Force -ErrorAction SilentlyContinue"
         )
         subprocess.run(
@@ -556,8 +579,21 @@ def restart_codex_desktop(codex_exe: str | None = None) -> tuple[bool, str]:
             timeout=10,
             creationflags=CREATE_NO_WINDOW,
         )
+        deadline = time.monotonic() + max(1.0, wait_timeout_sec)
+        while time.monotonic() < deadline:
+            if not is_codex_desktop_running():
+                return True, "Codex Desktop закрыт"
+            time.sleep(0.35)
+        return True, "Codex Desktop остановлен"
+    except Exception as exc:
+        return False, str(exc)
 
-        # Resolve PackageFamilyName dynamically and relaunch via AppsFolder
+
+def start_codex_desktop(codex_exe: str | None = None) -> tuple[bool, str]:
+    """Launch Codex Desktop (OpenAI.Codex MSIX app)."""
+    if os.name != "nt":
+        return False, "поддерживается только на Windows"
+    try:
         ps_pfn = "(Get-AppxPackage -Name 'OpenAI.Codex' | Sort-Object Version -Descending | Select-Object -First 1).PackageFamilyName"
         pfn_proc = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_pfn],
@@ -572,7 +608,7 @@ def restart_codex_desktop(codex_exe: str | None = None) -> tuple[bool, str]:
                 ["explorer.exe", f"shell:AppsFolder\\{pfn}!App"],
                 creationflags=CREATE_NO_WINDOW,
             )
-            return True, "Codex Desktop перезапущен"
+            return True, "Codex Desktop запущен"
 
         if codex_exe and pathlib.Path(codex_exe).exists():
             subprocess.Popen([codex_exe, "app"], creationflags=CREATE_NO_WINDOW)
@@ -580,6 +616,20 @@ def restart_codex_desktop(codex_exe: str | None = None) -> tuple[bool, str]:
         return False, "OpenAI.Codex не найден"
     except Exception as exc:
         return False, str(exc)
+
+
+def restart_codex_desktop(codex_exe: str | None = None) -> tuple[bool, str]:
+    """Stop Codex Desktop cleanly, wait for exit, then relaunch so it picks up the new auth.json."""
+    if os.name != "nt":
+        return False, "поддерживается только на Windows"
+    ok_stop, err_stop = stop_codex_desktop(wait_timeout_sec=8.0)
+    if not ok_stop:
+        return False, err_stop
+    time.sleep(0.6)
+    ok_start, msg_start = start_codex_desktop(codex_exe)
+    if ok_start:
+        return True, "Codex Desktop перезапущен"
+    return False, msg_start
 
 
 def import_from_codex_switcher(cfg: AppConfig) -> tuple[bool, str]:
