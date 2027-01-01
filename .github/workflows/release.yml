@@ -1,0 +1,85 @@
+name: Build & Release Windows Portable EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.2.1)"
+        required: true
+        default: "v2.2.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build portable CodexWarmup.exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed `
+            --name CodexWarmup `
+            --icon "assets\icon.ico" `
+            --add-data "assets\icon.ico;assets" `
+            --add-data "codex_warmup\web\index.html;codex_warmup\web" `
+            --collect-all webview `
+            --collect-all pythonnet `
+            --collect-all clr_loader `
+            --collect-submodules pystray `
+            --hidden-import pystray._win32 `
+            --exclude-module numpy `
+            --exclude-module scipy `
+            --exclude-module pandas `
+            --exclude-module matplotlib `
+            --exclude-module tkinter `
+            warmup.py
+
+          $hash = (Get-FileHash "dist\CodexWarmup.exe" -Algorithm SHA256).Hash
+          "$hash  CodexWarmup.exe" | Out-File -FilePath "dist\SHA256SUMS.txt" -Encoding ascii
+
+      - name: Determine release tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            echo "tag=${{ github.event.inputs.tag }}" >> $env:GITHUB_OUTPUT
+          } else {
+            echo "tag=${{ github.ref_name }}" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Codex Warmup ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          body: |
+            ## Codex Warmup ${{ steps.meta.outputs.tag }} (Windows Portable)
+
+            Скачайте **`CodexWarmup.exe`**, положите в любую папку и запустите двойным кликом — установка и сторонние переключатели не требуются.
+
+            ### Что внутри
+            - Полная автономная замена Codex Switcher (добавление аккаунтов через официальный `codex login`, переключение в 1 клик, кнопка **«Лучший»**, автопереключение при < 10%, опциональный перезапуск Codex Desktop).
+            - Автоматический «прогрев» 5-часовых окон на лёгкой модели (`gpt-5.6-luna`, `--ephemeral`, не засоряет историю и не ломает текущую сессию).
+            - **Ночной кодинг (Эстафета чата)** — продолжает выбранный чат Codex Desktop между аккаунтами до утра + Keep-Awake (не даёт ПК уснуть).
+            - Интерфейс в стиле **Codex Desktop** + системный трей + автозапуск Windows **без прав администратора**.
+          files: |
+            dist/CodexWarmup.exe
+            dist/SHA256SUMS.txt
