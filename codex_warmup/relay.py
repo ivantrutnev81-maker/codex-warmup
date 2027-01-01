@@ -156,9 +156,10 @@ def _pick_next_available_account(
     last_account_id: str | None,
     max_primary_percent: int,
     log_cb: Callable[[str], None],
-) -> SwitcherAccount | None:
+) -> tuple[SwitcherAccount | None, int | None]:
+    """Pick the next account with free 5h & 7d quota, or return (None, earliest_reset_at)."""
     if not candidates:
-        return None
+        return None, None
 
     ordered = list(candidates)
     if last_account_id:
@@ -166,6 +167,9 @@ def _pick_next_available_account(
         if last_account_id in ids:
             idx = ids.index(last_account_id)
             ordered = ordered[idx + 1 :] + ordered[: idx + 1]
+
+    earliest_reset: int | None = None
+    now_ts = int(time.time())
 
     for acc in ordered:
         snap = probe_rate_limits(cfg, codex_exe, acc)
@@ -176,16 +180,30 @@ def _pick_next_available_account(
         s_used = snap.secondary.used_percent if snap.secondary else 0
         p_rem = max(0, 100 - p_used)
         s_rem = max(0, 100 - s_used)
-        if s_used >= 100:
-            log_cb(f"Пропуск {acc.label}: недельный лимит исчерпан (0% осталось).")
-            continue
-        if p_used >= max_primary_percent:
-            log_cb(f"Пропуск {acc.label}: 5ч лимит почти пуст ({p_rem}% осталось).")
-            continue
-        log_cb(f"Выбран аккаунт {acc.label} (осталось 5ч: {p_rem}%, 7д: {s_rem}%).")
-        return acc
 
-    return None
+        if s_used >= 100:
+            sec_reset = snap.secondary.resets_at if snap.secondary else None
+            log_cb(f"Пропуск {acc.label}: недельный лимит исчерпан (0% осталось).")
+            if sec_reset and sec_reset > now_ts:
+                earliest_reset = sec_reset if earliest_reset is None else min(earliest_reset, sec_reset)
+            continue
+
+        if p_used >= max_primary_percent:
+            prim_reset = snap.primary.resets_at if snap.primary else None
+            reset_str = (
+                datetime.datetime.fromtimestamp(prim_reset).strftime("%H:%M:%S")
+                if prim_reset
+                else "неизвестно"
+            )
+            log_cb(f"Пропуск {acc.label}: 5ч лимит почти пуст ({p_rem}% осталось, сброс в {reset_str}).")
+            if prim_reset and prim_reset > now_ts:
+                earliest_reset = prim_reset if earliest_reset is None else min(earliest_reset, prim_reset)
+            continue
+
+        log_cb(f"Выбран аккаунт {acc.label} (осталось 5ч: {p_rem}%, 7д: {s_rem}%).")
+        return acc, None
+
+    return None, earliest_reset
 
 
 class RelayRunner:
@@ -397,20 +415,20 @@ class RelayRunner:
 
             last_acc_id = next((a.id for a in candidates if a.is_active_in_switcher), None)
 
-            for cycle in range(1, self.relay_cfg.max_cycles + 1):
+            cycle = 0
+            while cycle < self.relay_cfg.max_cycles:
                 if self._stop_event.is_set():
                     break
                 if _past_stop_time(self.relay_cfg.stop_at_hhmm, started_dt):
                     self._log(f"Наступило время остановки ({self.relay_cfg.stop_at_hhmm}). Завершаю.")
                     break
 
-                self._log(f"═══ Цикл {cycle}/{self.relay_cfg.max_cycles} ({self.relay_cfg.trigger_mode}) ═══")
-                self._emit_state(True, f"Цикл {cycle}: проверка чата...", cycle, "")
+                self._emit_state(True, f"Проверка чата и лимитов (ход {cycle + 1}/{self.relay_cfg.max_cycles})...", cycle, "")
 
                 if not self._wait_for_thread_idle():
                     break
 
-                chosen = _pick_next_available_account(
+                chosen, earliest_reset = _pick_next_available_account(
                     self.cfg,
                     codex_exe,
                     candidates,
@@ -419,15 +437,37 @@ class RelayRunner:
                     self._log,
                 )
                 if chosen is None:
-                    self._emit_state(True, "Все аккаунты на лимите, ожидание...", cycle, "")
-                    self._log(f"Все аккаунты на лимите. Повтор через {self.relay_cfg.check_interval_sec}с...")
-                    if not self._sleep_interruptible(self.relay_cfg.check_interval_sec):
+                    now_ts = int(time.time())
+                    if earliest_reset and earliest_reset > now_ts:
+                        # Sleep cleanly until earliest reset (+35s buffer), capped at 10m chunks so stop_at_hhmm stays responsive
+                        wait_to_reset = (earliest_reset - now_ts) + 35
+                        sleep_s = min(600, max(30, wait_to_reset))
+                        reset_dt = datetime.datetime.fromtimestamp(earliest_reset).strftime("%H:%M:%S")
+                        rem_min = max(1, round((earliest_reset - now_ts) / 60))
+                        self._emit_state(
+                            True,
+                            f"Все на лимите • жду сброс в {reset_dt} (~{rem_min} мин)",
+                            cycle,
+                            "",
+                        )
+                        self._log(
+                            f"Все аккаунты на лимите. Ближайший сброс в {reset_dt} (~{rem_min} мин). "
+                            f"Жду {round(sleep_s / 60, 1)} мин до следующей проверки (счётчик ходов не тратится)..."
+                        )
+                    else:
+                        sleep_s = max(60, self.relay_cfg.check_interval_sec)
+                        self._emit_state(True, "Все аккаунты на лимите, ожидание...", cycle, "")
+                        self._log(f"Все аккаунты на лимите. Повторная проверка через {sleep_s}с...")
+
+                    if not self._sleep_interruptible(sleep_s):
                         break
                     continue
 
+                cycle += 1
+                self._log(f"═══ Ход {cycle}/{self.relay_cfg.max_cycles} ({self.relay_cfg.trigger_mode}) ═══")
                 switch_active_account(self.cfg, chosen)
                 last_acc_id = chosen.id
-                self._emit_state(True, f"Цикл {cycle}: кодит {chosen.label}...", cycle, chosen.label)
+                self._emit_state(True, f"Ход {cycle}/{self.relay_cfg.max_cycles}: кодит {chosen.label}...", cycle, chosen.label)
 
                 if self.cfg.notifications.on_relay:
                     send_toast(
@@ -449,8 +489,8 @@ class RelayRunner:
                         if self.relay_cfg.trigger_mode == "interval"
                         else max(15, self.relay_cfg.check_interval_sec)
                     )
-                    self._emit_state(True, f"Пауза {round(pause_s/60, 1)} мин до цикла {cycle+1}...", cycle, chosen.label)
-                    self._log(f"Ожидание {pause_s}с до следующего цикла...")
+                    self._emit_state(True, f"Пауза {round(pause_s/60, 1)} мин до хода {cycle + 1}...", cycle, chosen.label)
+                    self._log(f"Ожидание {pause_s}с до следующего хода...")
                     if not self._sleep_interruptible(pause_s):
                         break
 
