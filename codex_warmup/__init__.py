@@ -1,3 +1,3 @@
-"""Codex Warmup — portable Windows utility for 5h window warmup & overnight chat relay."""
+"""Codex Warmup — full local Codex desktop client, multi-account switcher, 5h warmup & night coding relay."""
 
-__version__ = "2.3.0"
+__version__ = "3.0.0"

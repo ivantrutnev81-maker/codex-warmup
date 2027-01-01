@@ -15,6 +15,16 @@ from typing import Any
 
 from . import __version__
 from .autostart import get_autostart_status, install_autostart, uninstall_autostart
+from .chat import (
+    ChatRunner,
+    ChatSendRequest,
+    archive_chat_thread,
+    delete_chat_thread,
+    get_thread_history,
+    list_chat_threads,
+    make_image_data_url,
+    save_uploaded_image,
+)
 from .codex_client import find_codex_exe, probe_rate_limits
 from .config import (
     AccountOverride,
@@ -59,6 +69,10 @@ class WebApi:
         self._config_path = config_path or DEFAULT_CONFIG_PATH
         self._window = None
         self._relay_runner: RelayRunner | None = None
+        self._chat_runner = ChatRunner(
+            cfg_loader=self._cfg,
+            on_event=lambda ev: self._eval_js(f"window._onChatEvent && window._onChatEvent({json.dumps(ev, ensure_ascii=False)})"),
+        )
         self._tray_icon = None
         self._force_quit = False
         self._bg_stop = threading.Event()
@@ -141,6 +155,8 @@ class WebApi:
             "autostart": {"enabled": auto_en, "text": auto_txt},
             "accounts": accs,
             "relay_state": self._relay_runner.status_dict if self._relay_runner else {"running": False, "text": "Остановлено"},
+            "chat_state": self._chat_runner.status_dict(),
+            "home_dir": str(pathlib.Path.home()),
         }
 
     def get_accounts(self, live: bool = True) -> dict[str, Any]:
@@ -488,6 +504,125 @@ class WebApi:
             self._relay_runner.stop()
         return {"ok": True}
 
+    # --- Built-in Chat Client API ---
+    def chat_list_threads(self, limit: int = 80) -> dict[str, Any]:
+        return {"threads": list_chat_threads(limit=limit)}
+
+    def chat_get_history(
+        self,
+        thread_id: str,
+        limit: int = 120,
+        before_ordinal: int | None = None,
+        after_ordinal: int | None = None,
+    ) -> dict[str, Any]:
+        return get_thread_history(
+            thread_id,
+            limit=limit,
+            before_ordinal=before_ordinal,
+            after_ordinal=after_ordinal,
+        )
+
+    def chat_send(self, payload: dict[str, Any]) -> dict[str, Any]:
+        prompt = str(payload.get("prompt") or "").strip()
+        if not prompt:
+            return {"ok": False, "error": "Введите сообщение."}
+        req = ChatSendRequest(
+            prompt=prompt,
+            thread_id=payload.get("thread_id") or None,
+            cwd=payload.get("cwd") or None,
+            model=str(payload.get("model") or ""),
+            effort=str(payload.get("effort") or ""),
+            access_mode=str(payload.get("access_mode") or "full"),
+            account_id=str(payload.get("account_id") or "auto"),
+            images=[str(x) for x in (payload.get("images") or []) if x],
+            auto_switch_on_limit=bool(payload.get("auto_switch_on_limit", True)),
+            auto_close_codex=bool(payload.get("auto_close_codex", True)),
+        )
+        ok, msg = self._chat_runner.start(req)
+        return {"ok": ok, "message": msg}
+
+    def chat_stop(self) -> dict[str, Any]:
+        self._chat_runner.stop()
+        return {"ok": True}
+
+    def chat_status(self) -> dict[str, Any]:
+        return self._chat_runner.status_dict()
+
+    def chat_save_pasted_image(self, data_url: str, filename: str = "paste.png") -> dict[str, Any]:
+        try:
+            saved = save_uploaded_image(data_url, filename)
+            thumb = make_image_data_url(saved, max_dim=160)
+            return {"ok": True, "path": saved, "name": pathlib.Path(saved).name, "thumb": thumb}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def chat_get_image(self, path: str, max_dim: int = 1600) -> dict[str, Any]:
+        url = make_image_data_url(path, max_dim=max_dim)
+        return {"ok": bool(url), "data_url": url}
+
+    def chat_pick_folder(self) -> dict[str, Any]:
+        w = self._window
+        if w is None:
+            return {"ok": False, "path": ""}
+        try:
+            import webview
+
+            dlg = getattr(webview, "FileDialog", None)
+            mode = dlg.FOLDER if dlg is not None else webview.FOLDER_DIALOG
+            res = w.create_file_dialog(mode)
+            if res and len(res) > 0:
+                return {"ok": True, "path": str(res[0])}
+            return {"ok": False, "path": ""}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def chat_pick_images(self) -> dict[str, Any]:
+        w = self._window
+        if w is None:
+            return {"ok": False, "files": []}
+        try:
+            import webview
+
+            dlg = getattr(webview, "FileDialog", None)
+            mode = dlg.OPEN if dlg is not None else webview.OPEN_DIALOG
+            res = w.create_file_dialog(
+                mode,
+                allow_multiple=True,
+                file_types=("Изображения (*.png;*.jpg;*.jpeg;*.webp;*.gif)", "Все файлы (*.*)"),
+            )
+            items = []
+            for p in (res or []):
+                p_str = str(p)
+                items.append({"path": p_str, "name": pathlib.Path(p_str).name, "thumb": make_image_data_url(p_str, max_dim=160)})
+            return {"ok": True, "files": items}
+        except Exception as exc:
+            return {"ok": False, "files": [], "error": str(exc)}
+
+    def chat_archive_thread(self, thread_id: str) -> dict[str, Any]:
+        try:
+            exe = find_codex_exe(self._cfg().codex_exe)
+            ok, msg = archive_chat_thread(exe, thread_id)
+            return {"ok": ok, "message": msg}
+        except Exception as exc:
+            return {"ok": False, "message": str(exc)}
+
+    def chat_delete_thread(self, thread_id: str) -> dict[str, Any]:
+        try:
+            exe = find_codex_exe(self._cfg().codex_exe)
+            ok, msg = delete_chat_thread(exe, thread_id)
+            return {"ok": ok, "message": msg}
+        except Exception as exc:
+            return {"ok": False, "message": str(exc)}
+
+    def open_path(self, path: str) -> dict[str, Any]:
+        p = pathlib.Path(path)
+        if p.exists():
+            if os.name == "nt":
+                os.startfile(str(p))
+            else:
+                subprocess.Popen(["xdg-open", str(p)])
+        return {"ok": True}
+
     # --- Logs & Folders ---
     def get_logs(self) -> dict[str, Any]:
         cfg = self._cfg()
@@ -588,6 +723,8 @@ def _create_tray_icon(api: WebApi):
         _set_keep_awake(False)
         if api._relay_runner and api._relay_runner.is_running:
             api._relay_runner.stop()
+        if api._chat_runner and api._chat_runner.is_running:
+            api._chat_runner.stop()
         if api._tray_icon:
             try:
                 api._tray_icon.stop()
@@ -623,12 +760,12 @@ def launch_gui(config_path: pathlib.Path | None = None, minimized: bool = False)
             html_file = pathlib.Path(__file__).resolve().parent / "web" / "index.html"
 
         window = webview.create_window(
-            title=f"Codex Warmup",
+            title="Codex Warmup",
             url=html_file.as_uri(),
             js_api=api,
-            width=1060,
-            height=720,
-            min_size=(860, 580),
+            width=1220,
+            height=780,
+            min_size=(920, 600),
             background_color="#161616",
             hidden=minimized,
         )

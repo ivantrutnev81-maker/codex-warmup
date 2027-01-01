@@ -9,6 +9,7 @@ logs/
 # Build artifacts (attach CodexWarmup.exe to GitHub Releases instead)
 build/
 dist/
+dist_v3/
 *.spec
 
 # Python caches
