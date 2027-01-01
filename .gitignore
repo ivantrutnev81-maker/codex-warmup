@@ -1,0 +1,19 @@
+# Runtime / personal state (never commit!)
+config.json
+state.json
+warmup.lock
+logs/
+*.log
+
+# Build artifacts (attach CodexWarmup.exe to GitHub Releases instead)
+build/
+dist/
+*.spec
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/

@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Codex Warmup</title>
+<style>
+  :root {
+    /* Exact Codex Desktop neutral matte dark palette */
+    --bg: #161616;
+    --bg-sidebar: #1b1b1b;
+    --bg-surface: #212121;
+    --bg-hover: #272727;
+    --bg-active: #2c2c2c;
+    --bg-pill: #252525;
+    --border: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --text: #ececec;
+    --text-secondary: #9b9b9b;
+    --text-muted: #707070;
+    --codex-blue: #1e4273;
+    --codex-blue-bright: #3b82f6;
+    --green: #4ade80;
+    --green-bg: rgba(74, 222, 128, 0.12);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.12);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.13);
+    --radius: 16px;
+    --radius-md: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }
+
+  /* ───── SIDEBAR (like Codex Desktop left pane) ───── */
+  .sidebar {
+    width: 244px; min-width: 244px;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 14px 10px 10px;
+  }
+
+  .sidebar-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 10px 12px;
+  }
+  .brand-wordmark {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 15px; font-weight: 600; letter-spacing: -0.2px; color: var(--text);
+  }
+  .brand-wordmark span.sub { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 7px;
+    border: none; background: transparent; color: var(--text-secondary);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background 0.12s, color 0.12s;
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .icon-btn svg { width: 15px; height: 15px; }
+
+  .nav { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px; border: none; border-radius: 9px;
+    background: transparent; color: var(--text-secondary);
+    font-family: inherit; font-size: 13.5px; font-weight: 400;
+    cursor: pointer; text-align: left; transition: all 0.12s ease;
+  }
+  .nav-item:hover { background: var(--bg-hover); color: var(--text); }
+  .nav-item.active { background: var(--bg-active); color: var(--text); font-weight: 500; }
+  .nav-item svg { width: 15px; height: 15px; stroke-width: 1.75; flex-shrink: 0; opacity: 0.85; }
+  .nav-count { margin-left: auto; font-size: 11.5px; color: var(--text-muted); }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    margin-left: auto; animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(74,222,128,0.6); }
+    70% { box-shadow: 0 0 0 7px rgba(74,222,128,0); }
+    100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); }
+  }
+
+  .side-section-lbl {
+    font-size: 11.5px; font-weight: 500; color: var(--text-muted);
+    padding: 10px 10px 5px;
+  }
+
+  /* Sidebar quick accounts list (like Projects/Threads in Codex) */
+  .side-accounts {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;
+  }
+  .side-acc-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; border-radius: 8px;
+    cursor: pointer; transition: background 0.12s;
+    font-size: 12.5px; color: var(--text-secondary);
+  }
+  .side-acc-row:hover { background: var(--bg-hover); color: var(--text); }
+  .side-acc-row.is-active { background: var(--bg-active); color: var(--text); }
+  .side-acc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .side-acc-pct { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+  /* Sidebar footer (mirrors bottom-left user row + circular quota ring in Codex!) */
+  .sidebar-footer {
+    border-top: 1px solid var(--border);
+    padding-top: 10px; margin-top: 8px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .side-auto-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 10px; font-size: 12.5px; color: var(--text-secondary);
+  }
+  .user-footer {
+    display: flex; align-items: center; gap: 9px;
+    padding: 6px 8px; border-radius: 9px;
+    transition: background 0.12s;
+  }
+  .user-footer:hover { background: var(--bg-hover); }
+  .avatar {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #3a3a3a; color: #ececec;
+    font-size: 11px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .user-footer-name { font-size: 12.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .ring-wrap { width: 20px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+
+  /* ───── MAIN CANVAS (#161616) ───── */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+
+  .topbar {
+    height: 50px; min-height: 50px;
+    padding: 0 22px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .topbar-title {
+    font-size: 14px; font-weight: 500; color: var(--text);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .topbar-right { display: flex; align-items: center; gap: 6px; }
+
+  .content {
+    flex: 1; overflow-y: auto;
+    padding: 10px 28px 32px;
+  }
+  .page { display: none; max-width: 740px; margin: 0 auto; animation: fadeIn 0.14s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Status capsule (mirrors "∞ Выполнение задачи 9 мин 5 с" pill in Codex) */
+  .status-capsule-wrap {
+    display: flex; justify-content: center; margin-bottom: 18px;
+  }
+  .status-capsule {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 6px 14px;
+    font-size: 12.5px; color: var(--text-secondary);
+  }
+  .status-capsule strong { color: var(--text); font-weight: 500; }
+  .status-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted); }
+
+  /* Buttons (Codex aesthetic: subtle ghost/surface + clean crisp white primary pill) */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 13px; border-radius: 99px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface); color: var(--text);
+    font-family: inherit; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.12s ease; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--bg-active); border-color: rgba(255,255,255,0.2); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-white {
+    background: #ececec; border-color: transparent; color: #141414; font-weight: 600;
+  }
+  .btn-white:hover:not(:disabled) { background: #ffffff; }
+  .btn-blue {
+    background: var(--codex-blue); border-color: rgba(96,165,250,0.25); color: #e0eeff;
+  }
+  .btn-blue:hover:not(:disabled) { background: #265391; }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
+  .btn-ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+  .btn-danger { background: var(--red-bg); border-color: rgba(248,113,113,0.25); color: var(--red); }
+  .btn-danger:hover:not(:disabled) { background: rgba(248,113,113,0.22); }
+  .btn-sm { padding: 5px 11px; font-size: 12px; }
+  .btn svg { width: 14px; height: 14px; }
+
+  /* Surface Cards (like Codex composer box) */
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+  .card.active-card { border-color: rgba(255,255,255,0.18); }
+  .card.muted-card { opacity: 0.55; }
+
+  /* Account Card */
+  .acc-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 14px;
+  }
+  .acc-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .email-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 10px 4px 8px; border-radius: 99px;
+    background: rgba(255,255,255,0.04); border: 1px solid transparent;
+    cursor: pointer; transition: all 0.12s;
+  }
+  .email-chip:hover { background: var(--bg-active); border-color: var(--border); }
+  .email-text { font-size: 13.5px; font-weight: 500; color: var(--text); user-select: text; }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 99px;
+    font-size: 11.5px; font-weight: 500;
+  }
+  .tag-green { background: var(--green-bg); color: var(--green); }
+  .tag-amber { background: var(--amber-bg); color: var(--amber); }
+  .tag-red { background: var(--red-bg); color: var(--red); }
+  .tag-blue { background: var(--codex-blue); color: #dbeafe; }
+  .tag-muted { background: rgba(255,255,255,0.06); color: var(--text-secondary); }
+
+  /* Minimal sleek bars */
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .meter {
+    background: #1a1a1a;
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 12px; padding: 10px 13px;
+  }
+  .meter-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+  .meter-lbl { font-size: 12px; color: var(--text-secondary); }
+  .meter-val { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .track { height: 5px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; margin-bottom: 6px; }
+  .fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+  .fill-ok { background: #ececec; }
+  .fill-warn { background: var(--amber); }
+  .fill-low { background: var(--red); }
+  .meter-foot { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); }
+  .countdown { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+  .acc-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-top: 11px; border-top: 1px solid var(--border);
+  }
+  .acc-btns { display: flex; align-items: center; gap: 6px; }
+
+  /* Toggle Switch (subtle macOS/Codex neutral-white switch) */
+  .switch-wrap { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+  .switch-wrap:hover { color: var(--text); }
+  .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #333333; border-radius: 99px; transition: 0.16s ease; }
+  .slider:before {
+    content: ""; position: absolute; height: 14px; width: 14px; left: 3px; top: 3px;
+    background: #9b9b9b; border-radius: 50%; transition: 0.16s ease;
+  }
+  .switch input:checked + .slider { background: #ececec; }
+  .switch input:checked + .slider:before { transform: translateX(16px); background: #141414; }
+
+  /* Codex-style Composer Box for Night Coding */
+  .composer {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 14px 16px 12px;
+    margin-bottom: 14px;
+    transition: border-color 0.15s;
+  }
+  .composer:focus-within { border-color: rgba(255,255,255,0.24); }
+  .composer textarea {
+    width: 100%; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: inherit; font-size: 14px; line-height: 1.5;
+    resize: none; min-height: 52px; user-select: text;
+  }
+  .composer textarea::placeholder { color: var(--text-muted); }
+  .composer-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-top: 10px; margin-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    flex-wrap: wrap;
+  }
+  .composer-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .composer-right { display: flex; align-items: center; gap: 8px; }
+  .circle-run {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: none; background: #ececec; color: #141414;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: transform 0.12s, background 0.12s;
+  }
+  .circle-run:hover:not(:disabled) { background: #fff; transform: scale(1.04); }
+  .circle-run:disabled { opacity: 0.35; cursor: not-allowed; }
+  .circle-stop {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid rgba(248,113,113,0.4); background: var(--red-bg); color: var(--red);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+
+  /* Chips */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-size: 12px; padding: 4px 11px; border-radius: 99px;
+    background: #1b1b1b; color: var(--text-secondary);
+    border: 1px solid var(--border); cursor: pointer; transition: all 0.12s;
+  }
+  .chip:hover { background: var(--bg-active); color: var(--text); }
+  .chip.active { background: #ececec; color: #141414; border-color: transparent; font-weight: 500; }
+
+  /* Setting rows */
+  .s-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 13px 0; border-bottom: 1px solid var(--border);
+  }
+  .s-row:first-child { padding-top: 2px; }
+  .s-row:last-child { border-bottom: none; padding-bottom: 2px; }
+  .s-title { font-size: 13.5px; font-weight: 500; color: var(--text); }
+  .s-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  /* Inputs */
+  input[type="text"], input[type="number"], input[type="time"], select {
+    background: #1a1a1a; border: 1px solid var(--border-strong);
+    border-radius: 9px; color: var(--text);
+    padding: 7px 11px; font-family: inherit; font-size: 13px;
+    outline: none; user-select: text;
+  }
+  input:focus, select:focus { border-color: rgba(255,255,255,0.3); }
+  select option { background: #1e1e1e; color: var(--text); }
+
+  /* Collapsible advanced */
+  details.adv {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); margin-bottom: 12px; overflow: hidden;
+  }
+  details.adv summary {
+    padding: 13px 18px; font-size: 13px; font-weight: 500; color: var(--text-secondary);
+    cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  details.adv summary:hover { color: var(--text); }
+  details.adv summary::after { content: "▸"; color: var(--text-muted); transition: transform 0.14s; }
+  details.adv[open] summary::after { transform: rotate(90deg); }
+  details.adv .adv-body { padding: 4px 18px 16px; border-top: 1px solid var(--border); }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--text-secondary); }
+
+  /* Queue */
+  .q-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .q-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #1a1a1a; border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px;
+  }
+  .q-left { display: flex; align-items: center; gap: 10px; }
+  .q-idx { font-size: 11.5px; color: var(--text-muted); width: 16px; text-align: center; }
+
+  /* Terminal */
+  .terminal {
+    background: #111111; border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px 14px;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 12px; line-height: 1.55; color: var(--text-secondary);
+    overflow-y: auto; user-select: text; white-space: pre-wrap; word-break: break-word;
+  }
+  .log-warn { color: var(--amber); }
+  .log-err { color: var(--red); }
+
+  /* Toasts */
+  .toast-stack { position: fixed; bottom: 18px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; pointer-events: none; }
+  .toast {
+    pointer-events: auto; background: #262626; border: 1px solid var(--border-strong);
+    color: var(--text); padding: 9px 14px; border-radius: 10px;
+    font-size: 12.5px; box-shadow: 0 8px 28px rgba(0,0,0,0.5);
+  }
+  .toast.ok { border-left: 3px solid var(--green); }
+  .toast.warn { border-left: 3px solid var(--amber); }
+  .toast.err { border-left: 3px solid var(--red); }
+
+  /* Modal */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none; align-items: center; justify-content: center; z-index: 9000; padding: 20px; }
+  .modal-bg.open { display: flex; }
+  .modal { background: #1e1e1e; border: 1px solid var(--border-strong); border-radius: 16px; padding: 20px 22px; width: 100%; max-width: 480px; }
+  .modal-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .modal-body { font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; white-space: pre-wrap; max-height: 320px; overflow-y: auto; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .spin { animation: rot 0.8s linear infinite; }
+  @keyframes rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+  <!-- LEFT SIDEBAR (Codex Desktop style) -->
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand-wordmark">
+        Codex <span class="sub">Warmup</span>
+      </div>
+      <button class="icon-btn" id="btnSideRefresh" onclick="refreshAccounts(true)" title="Обновить лимиты">
+        <svg id="refreshIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-page="accounts" onclick="switchPage('accounts')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Аккаунты
+        <span class="nav-count" id="badgeAccounts">0</span>
+      </button>
+      <button class="nav-item" data-page="relay" onclick="switchPage('relay')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        Ночной кодинг
+        <span class="live-dot" id="relayDot" style="display:none"></span>
+      </button>
+      <button class="nav-item" data-page="settings" onclick="switchPage('settings')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Настройки
+      </button>
+      <button class="nav-item" data-page="logs" onclick="switchPage('logs')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        Журнал
+      </button>
+    </nav>
+
+    <div class="side-section-lbl">Профили Plus</div>
+    <div class="side-accounts" id="sideAccountsList"></div>
+
+    <div class="sidebar-footer">
+      <div class="side-auto-row">
+        <span>Автозапуск</span>
+        <label class="switch" title="Автозапуск вместе с Windows">
+          <input type="checkbox" id="sideAutoSwitch" onchange="onAutostartSwitch(this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="user-footer" onclick="switchPage('accounts')" style="cursor:pointer" title="Активный аккаунт в Codex Desktop">
+        <div class="avatar" id="footerAvatar">C</div>
+        <div class="user-footer-name" id="footerName">Загрузка...</div>
+        <div class="ring-wrap" id="footerRing" title="Остаток 5-часового окна"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title" id="pageTitle">Аккаунты</div>
+      <div class="topbar-right" id="topbarAccountsActions">
+        <button class="btn btn-sm btn-ghost" id="btnToggleAllEmails" onclick="toggleRevealAllEmails()">👁 Почты</button>
+        <button class="btn btn-sm btn-white" id="btnRunNow" onclick="runWarmup(false, null)">Прогреть свободные</button>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- PAGE 1: ACCOUNTS -->
+      <section class="page active" id="page-accounts">
+        <div class="status-capsule-wrap">
+          <div class="status-capsule">
+            <span>Активных окон: <strong id="sumActive">—</strong></span>
+            <span class="status-sep"></span>
+            <span>Ближайший сброс: <strong class="countdown" id="sumNextReset">—</strong></span>
+          </div>
+        </div>
+
+        <div id="accountsContainer">
+          <div class="card" style="text-align:center; padding:32px; color:var(--text-muted)">
+            Загрузка аккаунтов...
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: NIGHT CODING (Codex Composer Style!) -->
+      <section class="page" id="page-relay">
+        <div class="status-capsule-wrap">
+          <div class="status-capsule">
+            <span id="relayStatusText">Эстафета остановлена</span>
+          </div>
+        </div>
+
+        <!-- Codex-style prompt composer -->
+        <div class="composer">
+          <textarea id="relayPrompt" rows="2" placeholder="Что писать при переключении на следующий аккаунт...">продолжай</textarea>
+          <div class="chips" style="margin-top:6px">
+            <span class="chip" onclick="setRelayPrompt('продолжай')">продолжай</span>
+            <span class="chip" onclick="setRelayPrompt('продолжай с того места, где остановился, не останавливайся пока задача не будет готова')">до конца без остановок</span>
+            <span class="chip" onclick="setRelayPrompt('продолжай, проверь ошибки, запусти тесты и доработай оставшееся')">продолжай + тесты</span>
+          </div>
+          <div class="composer-bar">
+            <div class="composer-left">
+              <select id="relayChatSelect" style="max-width:340px; padding:5px 10px; font-size:12.5px; border-radius:99px"></select>
+              <button class="icon-btn" onclick="loadThreads()" title="Обновить список чатов">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
+            </div>
+            <div class="composer-right">
+              <span style="font-size:12px; color:var(--text-muted)">До:</span>
+              <input type="text" id="relayStopTime" value="08:00" style="width:62px; text-align:center; padding:5px 8px; border-radius:99px; font-size:12px" title="Время остановки (ЧЧ:ММ)" />
+              <button class="circle-run" id="btnRelayStart" onclick="startRelay()" title="Запустить ночной кодинг">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </button>
+              <button class="circle-stop" id="btnRelayStop" onclick="stopRelay()" style="display:none" title="Остановить">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accounts queue -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px">
+            <div style="font-size:13.5px; font-weight:500">Очередь аккаунтов на ночь</div>
+            <label class="switch-wrap" style="font-size:12px">
+              Не давать ПК уснуть
+              <span class="switch" style="transform:scale(0.88)"><input type="checkbox" id="relayKeepAwake" checked /><span class="slider"></span></span>
+            </label>
+          </div>
+          <div class="q-list" id="relayQueueList"></div>
+        </div>
+
+        <!-- Collapsed advanced relay options -->
+        <details class="adv">
+          <summary>Дополнительные параметры эстафеты</summary>
+          <div class="adv-body">
+            <div class="form-grid">
+              <div class="field">
+                <label>Режим переключения</label>
+                <select id="relayTriggerMode" onchange="updateRelayModeFields()">
+                  <option value="smart">Когда чат закончит ход / упрётся в лимит</option>
+                  <option value="interval">Строго по таймеру (каждые N минут)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Подождать перед стартом (мин)</label>
+                <input type="number" id="relayInitDelay" value="0" min="0" max="720" />
+              </div>
+              <div class="field" id="fieldRelayIdle">
+                <label>Ждать тишину в чате (сек)</label>
+                <input type="number" id="relayIdleSec" value="90" min="10" max="1800" />
+              </div>
+              <div class="field" id="fieldRelayInterval" style="display:none">
+                <label>Интервал между ходами (мин)</label>
+                <input type="number" id="relayIntervalMin" value="45" min="5" max="360" />
+              </div>
+              <div class="field">
+                <label>Максимум переключений</label>
+                <input type="number" id="relayMaxCycles" value="8" min="1" max="50" />
+              </div>
+              <div class="field">
+                <label>Пропускать, если осталось &lt; (%)</label>
+                <input type="number" id="relayMinRemaining" value="5" min="1" max="80" />
+              </div>
+              <div class="field">
+                <label>Модель (пусто = как в чате)</label>
+                <select id="relayModel"></select>
+              </div>
+              <div class="field">
+                <label>Уровень рассуждений</label>
+                <select id="relayEffort">
+                  <option value="">Как в чате</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                  <option value="xhigh">xhigh</option>
+                  <option value="max">max</option>
+                  <option value="persistent">persistent</option>
+                </select>
+              </div>
+            </div>
+            <div class="s-row" style="margin-top:8px; border-top:1px solid var(--border); border-bottom:none; padding-bottom:0">
+              <div>
+                <div class="s-title">Авто-одобрение действий</div>
+                <div class="s-desc">Чтобы агент не зависал ночью на подтверждениях команд</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="relayAutoReview" checked /><span class="slider"></span></label>
+            </div>
+          </div>
+        </details>
+
+        <div class="terminal" id="relayTerminal" style="height:150px">Выберите чат в поле сверху, отметьте аккаунты и нажмите ▶</div>
+      </section>
+
+      <!-- PAGE 3: SETTINGS (MINIMAL & INTUITIVE) -->
+      <section class="page" id="page-settings">
+        <div class="card">
+          <div class="s-row">
+            <div>
+              <div class="s-title">Запускать вместе с Windows</div>
+              <div class="s-desc" id="setAutoDesc">Тихо работает в фоне при включении ПК и после сна</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setAutoSwitch" onchange="onAutostartSwitch(this.checked)" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="s-row">
+            <div>
+              <div class="s-title">Не запускать окна ночью</div>
+              <div class="s-desc">Пауза автопрогрева в тихие часы</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:7px">
+              <input type="time" id="setQhStart" value="23:00" style="width:88px" onchange="autoSaveSimpleSettings()" />
+              <span style="color:var(--text-muted)">—</span>
+              <input type="time" id="setQhEnd" value="07:00" style="width:88px" onchange="autoSaveSimpleSettings()" />
+              <label class="switch">
+                <input type="checkbox" id="setQhEnabled" onchange="autoSaveSimpleSettings()" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="s-row">
+            <div>
+              <div class="s-title">Сворачивать в трей при закрытии</div>
+              <div class="s-desc">Крестик прячет окно в трей; полный выход через ПКМ по иконке</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setMinimizeTray" onchange="autoSaveSimpleSettings()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="s-row">
+            <div>
+              <div class="s-title">Уведомления Windows</div>
+              <div class="s-desc">О запуске 5ч окон и ошибках авторизации</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setNtEnabled" onchange="autoSaveSimpleSettings()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="s-row">
+            <div>
+              <div class="s-title">Показывать почты полностью сразу</div>
+              <div class="s-desc">Иначе почта раскрывается кликом по ней</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setShowEmails" onchange="autoSaveSimpleSettings()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <details class="adv">
+          <summary>Расширенные настройки (модель, тайминги, диагностика)</summary>
+          <div class="adv-body">
+            <div class="form-grid">
+              <div class="field">
+                <label>Модель для прогрева</label>
+                <select id="setModel" onchange="syncEffortsForSelectedModel()"></select>
+              </div>
+              <div class="field">
+                <label>Уровень рассуждений (effort)</label>
+                <select id="setEffort"></select>
+              </div>
+              <div class="field">
+                <label>Текст прогревочного сообщения</label>
+                <input type="text" id="setPingText" />
+              </div>
+              <div class="field">
+                <label>Показ лимитов</label>
+                <select id="setLimitMode">
+                  <option value="remaining">Сколько осталось % (как в Codex)</option>
+                  <option value="used">Сколько потрачено %</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Способ автозапуска Windows</label>
+                <select id="setAutostartMethod">
+                  <option value="task_scheduler">Планировщик Windows (тихий фон)</option>
+                  <option value="registry_tray">Автозагрузка в трей (HKCU\Run)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Интервал проверки (мин)</label>
+                <input type="number" id="setCheckInterval" min="1" max="60" />
+              </div>
+              <div class="field">
+                <label>Пауза после сброса (сек)</label>
+                <input type="number" id="setBufferSec" min="0" max="600" />
+              </div>
+              <div class="field">
+                <label>Случайный разброс (сек)</label>
+                <input type="number" id="setJitterSec" min="0" max="600" />
+              </div>
+              <div class="field">
+                <label>Задержка после старта ПК (сек)</label>
+                <input type="number" id="setStartupDelay" min="0" max="300" />
+              </div>
+              <div class="field">
+                <label>Защита недельного лимита (%)</label>
+                <input type="number" id="setWeeklyGuard" min="50" max="100" />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:16px; flex-wrap:wrap">
+              <div style="display:flex; gap:6px; flex-wrap:wrap">
+                <button class="btn btn-sm" onclick="runWarmup(true, null)">Тест (Dry-Run)</button>
+                <button class="btn btn-sm" onclick="openFolder('app')">Папка программы</button>
+                <button class="btn btn-sm" onclick="openFolder('codex')">~/.codex</button>
+              </div>
+              <button class="btn btn-sm btn-white" onclick="saveAllSettings()">Сохранить</button>
+            </div>
+            <div style="margin-top:10px; font-size:11.5px; color:var(--text-muted)" id="codexExePath"></div>
+          </div>
+        </details>
+      </section>
+
+      <!-- PAGE 4: LOGS -->
+      <section class="page" id="page-logs">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+            <div style="display:flex; gap:6px">
+              <button class="btn btn-sm" onclick="loadLogs()">Обновить</button>
+              <button class="btn btn-sm btn-danger" onclick="clearLogs()">Очистить</button>
+            </div>
+            <button class="btn btn-sm btn-ghost" onclick="openFolder('app')">Открыть папку</button>
+          </div>
+          <div class="terminal" id="logsTerminal" style="height:calc(100vh - 185px)">Загрузка...</div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-title" id="modalTitle"></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot"><button class="btn btn-sm btn-white" onclick="closeModal()">Закрыть</button></div>
+    </div>
+  </div>
+
+<script>
+  let state = {
+    config: null, models: [], accounts: [], threads: [],
+    revealedEmails: new Set(), revealAll: false,
+    limitMode: 'remaining', relayOrder: [], relaySelected: new Set(), busy: false
+  };
+
+  function toast(msg, type = 'info') {
+    const stack = document.getElementById('toastStack');
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 3000);
+  }
+  function showModal(title, body) {
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').textContent = body;
+    document.getElementById('modalBg').classList.add('open');
+  }
+  function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
+
+  function switchPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.page === name));
+    const titles = { accounts: 'Аккаунты', relay: 'Ночной кодинг', settings: 'Настройки', logs: 'Журнал' };
+    document.getElementById('pageTitle').textContent = titles[name] || '';
+    document.getElementById('topbarAccountsActions').style.display = name === 'accounts' ? 'flex' : 'none';
+    if (name === 'logs') loadLogs();
+    if (name === 'relay' && !state.threads.length) loadThreads();
+  }
+
+  function esc(str) { return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function fmtDateTime(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts * 1000), p = n => String(n).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function fmtCountdown(ts) {
+    if (!ts) return '—';
+    const diff = Math.max(0, Math.floor(ts - Date.now() / 1000));
+    if (diff <= 0) return '00:00:00';
+    const h = Math.floor(diff / 3600), m = Math.floor((diff % 3600) / 60), s = diff % 60;
+    const p = n => String(n).padStart(2, '0');
+    return `${p(h)}:${p(m)}:${p(s)}`;
+  }
+
+  function makeRingSvg(percent) {
+    const pct = Math.max(0, Math.min(100, percent ?? 0));
+    const r = 7.5, c = 2 * Math.PI * r, offset = c * (1 - pct / 100);
+    const col = pct <= 15 ? '#f87171' : (pct <= 35 ? '#fbbf24' : '#ececec');
+    return `<svg viewBox="0 0 20 20" width="18" height="18">
+      <circle cx="10" cy="10" r="${r}" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+      <circle cx="10" cy="10" r="${r}" fill="none" stroke="${col}" stroke-width="2"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        stroke-linecap="round" transform="rotate(-90 10 10)"/>
+    </svg>`;
+  }
+
+  function toggleRevealAllEmails() {
+    state.revealAll = !state.revealAll;
+    document.getElementById('btnToggleAllEmails').textContent = state.revealAll ? '🙈 Скрыть' : '👁 Почты';
+    renderAccounts();
+    renderRelayQueue();
+  }
+  function toggleSingleEmail(id) {
+    if (state.revealAll) {
+      state.revealAll = false;
+      state.accounts.forEach(a => { if (a.id !== id) state.revealedEmails.add(a.id); });
+      state.revealedEmails.delete(id);
+      document.getElementById('btnToggleAllEmails').textContent = '👁 Почты';
+    } else if (state.revealedEmails.has(id)) {
+      state.revealedEmails.delete(id);
+    } else {
+      state.revealedEmails.add(id);
+    }
+    renderAccounts();
+  }
+  function copyEmail(ev, email) {
+    ev.stopPropagation();
+    navigator.clipboard.writeText(email).then(() => toast('Почта скопирована', 'ok'));
+  }
+  function displayEmailFor(acc) {
+    return (state.revealAll || state.revealedEmails.has(acc.id)) ? acc.email : acc.masked_email;
+  }
+
+  function renderSidebarAccounts() {
+    const accs = state.accounts || [];
+    const el = document.getElementById('sideAccountsList');
+    el.innerHTML = accs.map(a => {
+      const pRem = a.primary_used_percent != null ? Math.max(0, 100 - a.primary_used_percent) : null;
+      return `
+        <div class="side-acc-row ${a.is_active_in_switcher ? 'is-active' : ''}" onclick="switchPage('accounts')" title="${esc(a.masked_email)}">
+          <span class="side-acc-name">${esc(displayEmailFor(a))}</span>
+          <span class="side-acc-pct">${pRem != null ? pRem + '%' : '—'}</span>
+        </div>`;
+    }).join('');
+
+    const act = accs.find(a => a.is_active_in_switcher) || accs[0];
+    if (act) {
+      const name = displayEmailFor(act);
+      document.getElementById('footerAvatar').textContent = (act.email || 'C')[0].toUpperCase();
+      document.getElementById('footerName').textContent = name;
+      const pRem = act.primary_used_percent != null ? Math.max(0, 100 - act.primary_used_percent) : 0;
+      document.getElementById('footerRing').innerHTML = makeRingSvg(pRem);
+      document.getElementById('footerRing').title = `Активный: осталось ${pRem}% (5ч)`;
+    }
+  }
+
+  function renderAccounts() {
+    const cont = document.getElementById('accountsContainer');
+    const accs = state.accounts || [];
+    document.getElementById('badgeAccounts').textContent = accs.length;
+    renderSidebarAccounts();
+
+    const activeList = accs.filter(a => a.window_active);
+    document.getElementById('sumActive').textContent = `${activeList.length} из ${accs.length}`;
+    const upcoming = activeList.filter(a => a.primary_reset_at > Date.now() / 1000).sort((a,b) => a.primary_reset_at - b.primary_reset_at);
+    const nextEl = document.getElementById('sumNextReset');
+    if (upcoming.length) {
+      nextEl.textContent = fmtCountdown(upcoming[0].primary_reset_at);
+      nextEl.dataset.ts = upcoming[0].primary_reset_at;
+    } else {
+      nextEl.textContent = '—';
+      delete nextEl.dataset.ts;
+    }
+
+    if (!accs.length) {
+      cont.innerHTML = `<div class="card" style="text-align:center; padding:32px; color:var(--text-muted)">Аккаунты в Codex Switcher не найдены.</div>`;
+      return;
+    }
+
+    const isRem = state.limitMode !== 'used';
+    cont.innerHTML = accs.map(acc => {
+      const pUsed = acc.primary_used_percent, sUsed = acc.secondary_used_percent;
+      const pRem = pUsed != null ? Math.max(0, 100 - pUsed) : null;
+      const sRem = sUsed != null ? Math.max(0, 100 - sUsed) : null;
+      const pVal = pUsed == null ? null : (isRem ? pRem : pUsed);
+      const sVal = sUsed == null ? null : (isRem ? sRem : sUsed);
+      const pFill = pRem == null ? 'fill-ok' : (pRem <= 15 ? 'fill-low' : (pRem <= 35 ? 'fill-warn' : 'fill-ok'));
+      const sFill = sRem == null ? 'fill-ok' : (sRem <= 15 ? 'fill-low' : (sRem <= 35 ? 'fill-warn' : 'fill-ok'));
+
+      let tag = '';
+      if (!acc.enabled) tag = `<span class="tag tag-muted">Выключен</span>`;
+      else if (acc.status === 'paused_auth' || acc.status === 'auth_error') tag = `<span class="tag tag-red">Нужен вход</span>`;
+      else if (acc.status === 'weekly_exhausted') tag = `<span class="tag tag-red">Недельный лимит</span>`;
+      else if (acc.window_active) tag = `<span class="tag tag-green">● Окно идёт</span>`;
+      else tag = `<span class="tag tag-amber">○ Не запущено</span>`;
+
+      const shown = state.revealAll || state.revealedEmails.has(acc.id);
+      const pResetHtml = (acc.window_active && acc.primary_reset_at)
+        ? `<span>Сброс ${fmtDateTime(acc.primary_reset_at)}</span><span class="countdown" data-ts="${acc.primary_reset_at}">${fmtCountdown(acc.primary_reset_at)}</span>`
+        : `<span>Таймер ещё не запущен</span><span>—</span>`;
+
+      return `
+        <div class="card ${acc.is_active_in_switcher ? 'active-card' : ''} ${!acc.enabled ? 'muted-card' : ''}">
+          <div class="acc-head">
+            <div class="acc-id">
+              <div class="email-chip" onclick="toggleSingleEmail('${acc.id}')" title="Кликните, чтобы ${shown ? 'скрыть' : 'показать'} почту полностью">
+                <span style="font-size:12px; opacity:0.65">${shown ? '🔓' : '👁'}</span>
+                <span class="email-text">${esc(shown ? acc.email : acc.masked_email)}</span>
+              </div>
+              <button class="icon-btn" onclick="copyEmail(event, '${esc(acc.email)}')" title="Скопировать почту">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              ${acc.is_active_in_switcher ? `<span class="tag tag-blue">Активный</span>` : ''}
+            </div>
+            <div>${tag}</div>
+          </div>
+
+          <div class="meters">
+            <div class="meter">
+              <div class="meter-top">
+                <span class="meter-lbl">${isRem ? '5 часов • осталось' : '5 часов • расход'}</span>
+                <span class="meter-val">${pVal != null ? pVal + '%' : '—'}</span>
+              </div>
+              <div class="track"><div class="fill ${pFill}" style="width:${pVal ?? 0}%"></div></div>
+              <div class="meter-foot">${pResetHtml}</div>
+            </div>
+            <div class="meter">
+              <div class="meter-top">
+                <span class="meter-lbl">${isRem ? 'Неделя • осталось' : 'Неделя • расход'}</span>
+                <span class="meter-val">${sVal != null ? sVal + '%' : '—'}</span>
+              </div>
+              <div class="track"><div class="fill ${sFill}" style="width:${sVal ?? 0}%"></div></div>
+              <div class="meter-foot"><span>${acc.secondary_reset_at ? 'Сброс ' + fmtDateTime(acc.secondary_reset_at) : '—'}</span><span></span></div>
+            </div>
+          </div>
+
+          <div class="acc-foot">
+            <label class="switch-wrap">
+              <span class="switch">
+                <input type="checkbox" ${acc.enabled ? 'checked' : ''} onchange="toggleAccountEnabled('${acc.id}', this.checked)" />
+                <span class="slider"></span>
+              </span>
+              Автопрогрев
+            </label>
+            <div class="acc-btns">
+              ${(acc.paused || acc.status === 'paused_auth') ? `<button class="btn btn-sm btn-white" onclick="resumeAccount('${acc.id}')">Снять паузу</button>` : ''}
+              ${!acc.is_active_in_switcher ? `<button class="btn btn-sm btn-ghost" onclick="activateAccount('${acc.id}')">Переключиться</button>` : ''}
+              <button class="btn btn-sm" ${state.busy ? 'disabled' : ''} onclick="runWarmup(false, '${acc.id}')">Прогреть</button>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  setInterval(() => {
+    document.querySelectorAll('.countdown[data-ts]').forEach(el => {
+      const ts = Number(el.dataset.ts);
+      if (ts) el.textContent = fmtCountdown(ts);
+    });
+  }, 1000);
+
+  async function initApp() {
+    try {
+      const boot = await window.pywebview.api.get_bootstrap();
+      state.config = boot.config;
+      state.models = boot.models || [];
+      state.limitMode = boot.config.limit_display_mode || 'remaining';
+      state.revealAll = !!boot.config.show_emails_by_default;
+      document.getElementById('codexExePath').textContent = `Codex CLI: ${boot.codex_exe || 'не найден'}`;
+      document.getElementById('btnToggleAllEmails').textContent = state.revealAll ? '🙈 Скрыть' : '👁 Почты';
+
+      populateModels();
+      populateSettings(boot.config);
+      updateAutostartUI(boot.autostart);
+      state.accounts = boot.accounts || [];
+      initRelayOrder(boot.config.relay_defaults, state.accounts);
+      renderAccounts();
+      renderRelayQueue();
+      applyRelayState(boot.relay_state);
+      refreshAccounts(true);
+    } catch (e) {
+      toast('Ошибка запуска: ' + e, 'err');
+    }
+  }
+
+  function populateModels() {
+    const sel = document.getElementById('setModel');
+    const rel = document.getElementById('relayModel');
+    sel.innerHTML = state.models.map(m => `<option value="${esc(m.slug)}">${esc(m.display)}</option>`).join('');
+    rel.innerHTML = `<option value="">Как в чате</option>` + state.models.map(m => `<option value="${esc(m.slug)}">${esc(m.display)}</option>`).join('');
+  }
+  function syncEffortsForSelectedModel(pref) {
+    const slug = document.getElementById('setModel').value;
+    const m = state.models.find(x => x.slug === slug);
+    const effs = (m && m.efforts && m.efforts.length) ? m.efforts : ['low', 'medium', 'high'];
+    const sel = document.getElementById('setEffort');
+    const cur = pref || sel.value || effs[0];
+    sel.innerHTML = effs.map(e => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
+    sel.value = effs.includes(cur) ? cur : effs[0];
+  }
+
+  function populateSettings(cfg) {
+    document.getElementById('setQhEnabled').checked = !!(cfg.quiet_hours && cfg.quiet_hours.enabled);
+    document.getElementById('setQhStart').value = (cfg.quiet_hours && cfg.quiet_hours.start) || '23:00';
+    document.getElementById('setQhEnd').value = (cfg.quiet_hours && cfg.quiet_hours.end) || '07:00';
+    document.getElementById('setMinimizeTray').checked = !!cfg.minimize_to_tray;
+    document.getElementById('setNtEnabled').checked = !!(cfg.notifications && cfg.notifications.enabled);
+    document.getElementById('setShowEmails').checked = !!cfg.show_emails_by_default;
+
+    const selModel = document.getElementById('setModel');
+    if (![...selModel.options].some(o => o.value === cfg.model)) {
+      selModel.insertAdjacentHTML('beforeend', `<option value="${esc(cfg.model)}">${esc(cfg.model)}</option>`);
+    }
+    selModel.value = cfg.model;
+    syncEffortsForSelectedModel(cfg.reasoning_effort);
+    document.getElementById('setPingText').value = cfg.ping_text || 'привет';
+    document.getElementById('setLimitMode').value = cfg.limit_display_mode || 'remaining';
+    document.getElementById('setAutostartMethod').value = cfg.autostart_method || 'task_scheduler';
+    document.getElementById('setCheckInterval').value = Math.max(1, Math.round((cfg.check_interval_sec || 120) / 60));
+    document.getElementById('setBufferSec').value = cfg.post_reset_buffer_sec ?? 30;
+    document.getElementById('setJitterSec').value = cfg.jitter_max_sec ?? 60;
+    document.getElementById('setStartupDelay').value = cfg.startup_delay_sec ?? 30;
+    document.getElementById('setWeeklyGuard').value = cfg.skip_if_weekly_used_over ?? 98;
+
+    const rd = cfg.relay_defaults || {};
+    document.getElementById('relayPrompt').value = rd.prompt || 'продолжай';
+    document.getElementById('relayTriggerMode').value = rd.trigger_mode || 'smart';
+    document.getElementById('relayInitDelay').value = rd.initial_delay_min ?? 0;
+    document.getElementById('relayIdleSec').value = rd.idle_threshold_sec ?? 90;
+    document.getElementById('relayIntervalMin').value = rd.interval_min ?? 45;
+    document.getElementById('relayMaxCycles').value = rd.max_cycles ?? 8;
+    document.getElementById('relayMinRemaining').value = Math.max(1, 100 - (rd.max_primary_percent ?? 95));
+    document.getElementById('relayStopTime').value = rd.stop_at_hhmm || '08:00';
+    document.getElementById('relayModel').value = rd.model_override || '';
+    document.getElementById('relayEffort').value = rd.effort_override || '';
+    document.getElementById('relayAutoReview').checked = rd.auto_review !== false;
+    document.getElementById('relayKeepAwake').checked = rd.keep_awake !== false;
+    updateRelayModeFields();
+  }
+
+  function updateAutostartUI(info) {
+    const on = !!info.enabled;
+    document.getElementById('sideAutoSwitch').checked = on;
+    document.getElementById('setAutoSwitch').checked = on;
+    document.getElementById('setAutoDesc').textContent = on
+      ? `Включён: ${info.text}`
+      : 'Тихо работает в фоне при включении ПК и после сна';
+  }
+
+  async function onAutostartSwitch(enable) {
+    const method = document.getElementById('setAutostartMethod').value || 'task_scheduler';
+    const res = enable
+      ? await window.pywebview.api.install_autostart(method)
+      : await window.pywebview.api.uninstall_autostart();
+    updateAutostartUI(res.status);
+    toast(res.message, res.ok ? 'ok' : 'err');
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    document.getElementById('btnRunNow').disabled = busy;
+    document.getElementById('refreshIcon').classList.toggle('spin', busy);
+  }
+
+  async function refreshAccounts(live = true) {
+    if (state.busy) return;
+    setBusy(true);
+    try {
+      const res = await window.pywebview.api.get_accounts(live);
+      if (res.error) toast(res.error, 'err');
+      state.accounts = res.accounts || [];
+      initRelayOrder(state.config?.relay_defaults, state.accounts);
+      renderAccounts();
+      renderRelayQueue();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleAccountEnabled(id, enabled) {
+    const res = await window.pywebview.api.toggle_account(id, enabled);
+    if (res.ok) {
+      const a = state.accounts.find(x => x.id === id);
+      if (a) a.enabled = enabled;
+      renderAccounts();
+      toast(enabled ? 'Автопрогрев включён' : 'Автопрогрев выключен', 'ok');
+    }
+  }
+
+  async function activateAccount(id) {
+    const res = await window.pywebview.api.activate_account(id);
+    if (res.ok) {
+      state.accounts.forEach(a => a.is_active_in_switcher = (a.id === id));
+      renderAccounts();
+      toast(res.message, 'ok');
+    } else toast(res.message, 'err');
+  }
+
+  async function resumeAccount(id) {
+    await window.pywebview.api.resume_account(id);
+    toast('Пауза снята', 'ok');
+    refreshAccounts(true);
+  }
+
+  async function runWarmup(dryRun, accountId) {
+    if (state.busy) return;
+    setBusy(true);
+    toast(dryRun ? 'Проверяю план...' : 'Выполняю прогрев...', 'info');
+    try {
+      const res = await window.pywebview.api.run_warmup(dryRun, accountId);
+      if (!res.ok) { toast(res.error || 'Ошибка', 'err'); return; }
+      const lines = (res.reports || []).map(r => `• ${r.label}: ${r.detail}`);
+      showModal(dryRun ? 'План действий (Dry-Run)' : 'Результат', lines.join('\n') || 'Все аккаунты уже активны.');
+      if (!dryRun) { setBusy(false); await refreshAccounts(true); return; }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function collectSettingsPayload() {
+    const ntOn = document.getElementById('setNtEnabled').checked;
+    return {
+      autostart_method: document.getElementById('setAutostartMethod').value,
+      model: document.getElementById('setModel').value,
+      reasoning_effort: document.getElementById('setEffort').value,
+      ping_text: document.getElementById('setPingText').value.trim() || 'привет',
+      limit_display_mode: document.getElementById('setLimitMode').value,
+      check_interval_sec: Math.max(60, Number(document.getElementById('setCheckInterval').value || 2) * 60),
+      post_reset_buffer_sec: Math.max(0, Number(document.getElementById('setBufferSec').value || 30)),
+      jitter_max_sec: Math.max(0, Number(document.getElementById('setJitterSec').value || 60)),
+      startup_delay_sec: Math.max(0, Number(document.getElementById('setStartupDelay').value || 30)),
+      skip_if_weekly_used_over: Math.min(100, Math.max(50, Number(document.getElementById('setWeeklyGuard').value || 98))),
+      minimize_to_tray: document.getElementById('setMinimizeTray').checked,
+      show_emails_by_default: document.getElementById('setShowEmails').checked,
+      auto_refresh_min: state.config?.auto_refresh_min ?? 5,
+      quiet_hours: {
+        enabled: document.getElementById('setQhEnabled').checked,
+        start: document.getElementById('setQhStart').value || '23:00',
+        end: document.getElementById('setQhEnd').value || '07:00'
+      },
+      notifications: { enabled: ntOn, on_warmup: ntOn, on_relay: ntOn, on_error: ntOn }
+    };
+  }
+
+  async function autoSaveSimpleSettings() {
+    const p = collectSettingsPayload();
+    const res = await window.pywebview.api.save_settings(p);
+    if (res.ok) {
+      state.config = res.config;
+      state.revealAll = !!res.config.show_emails_by_default;
+      document.getElementById('btnToggleAllEmails').textContent = state.revealAll ? '🙈 Скрыть' : '👁 Почты';
+      renderAccounts();
+      toast('Сохранено', 'ok');
+    }
+  }
+
+  async function saveAllSettings() {
+    const p = collectSettingsPayload();
+    await window.pywebview.api.set_limit_display_mode(p.limit_display_mode);
+    const res = await window.pywebview.api.save_settings(p);
+    if (res.ok) {
+      state.config = res.config;
+      state.limitMode = p.limit_display_mode;
+      updateAutostartUI(res.autostart);
+      renderAccounts();
+      toast('Настройки сохранены', 'ok');
+    } else toast(res.error || 'Ошибка', 'err');
+  }
+
+  // Relay
+  function setRelayPrompt(t) { document.getElementById('relayPrompt').value = t; }
+  function updateRelayModeFields() {
+    const mode = document.getElementById('relayTriggerMode').value;
+    document.getElementById('fieldRelayIdle').style.display = mode === 'smart' ? 'flex' : 'none';
+    document.getElementById('fieldRelayInterval').style.display = mode === 'interval' ? 'flex' : 'none';
+  }
+  async function loadThreads() {
+    const res = await window.pywebview.api.list_threads();
+    state.threads = res.threads || [];
+    const sel = document.getElementById('relayChatSelect');
+    sel.innerHTML = state.threads.map(t =>
+      `<option value="${esc(t.id)}">${esc(t.title)} (${esc(t.folder)})</option>`
+    ).join('') || `<option value="">Чаты не найдены</option>`;
+  }
+  function initRelayOrder(rd, accs) {
+    const ids = accs.map(a => a.id);
+    if (!state.relayOrder.length) {
+      const saved = (rd && rd.account_order) || [];
+      state.relayOrder = [...saved.filter(id => ids.includes(id)), ...ids.filter(id => !saved.includes(id))];
+      accs.forEach(a => { if (a.enabled) state.relaySelected.add(a.id); });
+    } else {
+      ids.forEach(id => { if (!state.relayOrder.includes(id)) { state.relayOrder.push(id); state.relaySelected.add(id); } });
+      state.relayOrder = state.relayOrder.filter(id => ids.includes(id));
+    }
+  }
+  function moveRelayAcc(idx, delta) {
+    const t = idx + delta;
+    if (t < 0 || t >= state.relayOrder.length) return;
+    [state.relayOrder[idx], state.relayOrder[t]] = [state.relayOrder[t], state.relayOrder[idx]];
+    renderRelayQueue();
+  }
+  function renderRelayQueue() {
+    const el = document.getElementById('relayQueueList');
+    const byId = Object.fromEntries((state.accounts || []).map(a => [a.id, a]));
+    el.innerHTML = state.relayOrder.map((id, i) => {
+      const a = byId[id];
+      if (!a) return '';
+      const pRem = a.primary_used_percent != null ? Math.max(0, 100 - a.primary_used_percent) + '%' : '';
+      return `
+        <div class="q-item">
+          <div class="q-left">
+            <span class="q-idx">${i + 1}</span>
+            <label class="switch" style="transform:scale(0.84)">
+              <input type="checkbox" ${state.relaySelected.has(id) ? 'checked' : ''}
+                onchange="if(this.checked) state.relaySelected.add('${id}'); else state.relaySelected.delete('${id}')" />
+              <span class="slider"></span>
+            </label>
+            <span style="font-size:13px">${esc(displayEmailFor(a))}</span>
+            ${pRem ? `<span class="tag tag-muted">${pRem}</span>` : ''}
+          </div>
+          <div style="display:flex; gap:2px">
+            <button class="icon-btn" ${i===0?'disabled':''} onclick="moveRelayAcc(${i}, -1)">↑</button>
+            <button class="icon-btn" ${i===state.relayOrder.length-1?'disabled':''} onclick="moveRelayAcc(${i}, 1)">↓</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+  async function startRelay() {
+    const minRem = Math.min(80, Math.max(1, Number(document.getElementById('relayMinRemaining').value || 5)));
+    const payload = {
+      thread_id: document.getElementById('relayChatSelect').value,
+      prompt: document.getElementById('relayPrompt').value.trim() || 'продолжай',
+      trigger_mode: document.getElementById('relayTriggerMode').value,
+      account_ids: state.relayOrder.filter(id => state.relaySelected.has(id)),
+      account_order: state.relayOrder,
+      initial_delay_min: Math.max(0, Number(document.getElementById('relayInitDelay').value || 0)),
+      idle_threshold_sec: Math.max(10, Number(document.getElementById('relayIdleSec').value || 90)),
+      interval_min: Math.max(5, Number(document.getElementById('relayIntervalMin').value || 45)),
+      max_cycles: Math.max(1, Number(document.getElementById('relayMaxCycles').value || 8)),
+      max_primary_percent: 100 - minRem,
+      model_override: document.getElementById('relayModel').value,
+      effort_override: document.getElementById('relayEffort').value,
+      auto_review: document.getElementById('relayAutoReview').checked,
+      stop_at_hhmm: document.getElementById('relayStopTime').value.trim(),
+      keep_awake: document.getElementById('relayKeepAwake').checked
+    };
+    if (!payload.thread_id) { toast('Выберите чат Codex Desktop', 'warn'); return; }
+    if (!payload.account_ids.length) { toast('Включите хотя бы один аккаунт', 'warn'); return; }
+    const res = await window.pywebview.api.start_relay(payload);
+    if (res.ok) toast('Ночной кодинг запущен', 'ok');
+    else toast(res.error || 'Ошибка запуска', 'err');
+  }
+  async function stopRelay() {
+    await window.pywebview.api.stop_relay();
+    toast('Останавливаю...', 'warn');
+  }
+  function applyRelayState(st) {
+    if (!st) return;
+    document.getElementById('relayStatusText').textContent = st.text || (st.running ? 'Работает' : 'Эстафета остановлена');
+    document.getElementById('relayDot').style.display = st.running ? 'inline-block' : 'none';
+    document.getElementById('btnRelayStart').style.display = st.running ? 'none' : 'inline-flex';
+    document.getElementById('btnRelayStop').style.display = st.running ? 'inline-flex' : 'none';
+  }
+  window._onRelayLog = function(line) {
+    const el = document.getElementById('relayTerminal');
+    if (el.textContent.startsWith('Выберите чат')) el.textContent = '';
+    el.textContent += line + '\n';
+    el.scrollTop = el.scrollHeight;
+  };
+  window._onRelayState = function(st) { applyRelayState(st); };
+
+  async function loadLogs() {
+    const res = await window.pywebview.api.get_logs();
+    const el = document.getElementById('logsTerminal');
+    el.innerHTML = (res.lines || []).map(l => {
+      const cls = l.includes('[ERROR]') ? 'log-err' : (l.includes('[WARNING]') ? 'log-warn' : '');
+      return `<div class="${cls}">${esc(l)}</div>`;
+    }).join('') || '<div style="color:var(--text-muted)">Журнал пуст.</div>';
+    el.scrollTop = el.scrollHeight;
+  }
+  async function clearLogs() {
+    await window.pywebview.api.clear_logs();
+    document.getElementById('logsTerminal').innerHTML = '<div style="color:var(--text-muted)">Журнал очищен.</div>';
+    toast('Журнал очищен', 'ok');
+  }
+  async function openFolder(which) { await window.pywebview.api.open_folder(which); }
+
+  window.addEventListener('pywebviewready', initApp);
+</script>
+</body>
+</html>
