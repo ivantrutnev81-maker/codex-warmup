@@ -26,7 +26,7 @@ from .config import (
     save_config,
 )
 from .lock import FileLock, LockError
-from .relay import RelayConfig, RelayRunner, list_codex_threads
+from .relay import RelayConfig, RelayRunner, _set_keep_awake, list_codex_threads
 from .scheduler import is_primary_window_active, run_cycle
 from .state import StateStore
 from .switcher import (
@@ -238,6 +238,15 @@ class WebApi:
         cfg.limit_display_mode = "used" if mode == "used" else "remaining"
         save_config(cfg, self._config_path)
         return {"ok": True}
+
+    def set_keep_awake(self, enabled: bool) -> dict[str, Any]:
+        cfg = self._cfg()
+        cfg.keep_pc_awake = bool(enabled)
+        cfg.relay_defaults.keep_awake = bool(enabled)
+        save_config(cfg, self._config_path)
+        _set_keep_awake(cfg.keep_pc_awake)
+        msg = "Компьютер не будет переходить в спящий режим" if cfg.keep_pc_awake else "Обычный режим сна Windows восстановлен"
+        return {"ok": True, "enabled": cfg.keep_pc_awake, "message": msg}
 
     def activate_account(self, account_id: str) -> dict[str, Any]:
         cfg = self._cfg()
@@ -574,6 +583,7 @@ def _create_tray_icon(api: WebApi):
     def _quit_app(icon=None, item=None):
         api._force_quit = True
         api._bg_stop.set()
+        _set_keep_awake(False)
         if api._relay_runner and api._relay_runner.is_running:
             api._relay_runner.stop()
         if api._tray_icon:
@@ -642,6 +652,8 @@ def launch_gui(config_path: pathlib.Path | None = None, minimized: bool = False)
         window.events.closing += _on_closing
 
         def _on_loaded():
+            if api._cfg().keep_pc_awake:
+                _set_keep_awake(True)
             _create_tray_icon(api)
             api.start_tray_background_loop()
 

@@ -136,17 +136,22 @@ def get_thread_updated_at(thread_id: str) -> int | None:
         return None
 
 
-def _past_stop_time(stop_at_hhmm: str, started_at: datetime.datetime) -> bool:
+def _compute_stop_timestamp(stop_at_hhmm: str, started_at: datetime.datetime) -> float | None:
     if not stop_at_hhmm or ":" not in stop_at_hhmm:
-        return False
+        return None
     try:
         h, m = [int(x) for x in stop_at_hhmm.strip().split(":", 1)]
         target = started_at.replace(hour=h, minute=m, second=0, microsecond=0)
         if target <= started_at:
             target += datetime.timedelta(days=1)
-        return datetime.datetime.now() >= target
+        return target.timestamp()
     except Exception:
-        return False
+        return None
+
+
+def _past_stop_time(stop_at_hhmm: str, started_at: datetime.datetime) -> bool:
+    ts = _compute_stop_timestamp(stop_at_hhmm, started_at)
+    return ts is not None and time.time() >= ts
 
 
 def _pick_next_available_account(
@@ -438,11 +443,19 @@ class RelayRunner:
                 )
                 if chosen is None:
                     now_ts = int(time.time())
+                    stop_ts = _compute_stop_timestamp(self.relay_cfg.stop_at_hhmm, started_dt)
                     if earliest_reset and earliest_reset > now_ts:
+                        reset_dt = datetime.datetime.fromtimestamp(earliest_reset).strftime("%H:%M:%S")
+                        if stop_ts is not None and earliest_reset >= stop_ts:
+                            self._log(
+                                f"Ближайший сброс лимита только в {reset_dt} — позже времени остановки "
+                                f"({self.relay_cfg.stop_at_hhmm}). До остановки лимиты не восстановятся, "
+                                f"завершаю эстафету (ПК в сон не переводится)."
+                            )
+                            break
                         # Sleep cleanly until earliest reset (+35s buffer), capped at 10m chunks so stop_at_hhmm stays responsive
                         wait_to_reset = (earliest_reset - now_ts) + 35
                         sleep_s = min(600, max(30, wait_to_reset))
-                        reset_dt = datetime.datetime.fromtimestamp(earliest_reset).strftime("%H:%M:%S")
                         rem_min = max(1, round((earliest_reset - now_ts) / 60))
                         self._emit_state(
                             True,
@@ -505,6 +518,7 @@ class RelayRunner:
         except Exception as exc:
             self._log(f"Критическая ошибка эстафеты: {exc}")
         finally:
-            if self.relay_cfg.keep_awake:
+            # Release keep-awake ONLY if user didn't enable global keep_pc_awake toggle
+            if self.relay_cfg.keep_awake and not self.cfg.keep_pc_awake:
                 _set_keep_awake(False)
             self._emit_state(False, "Остановлено", 0, "")

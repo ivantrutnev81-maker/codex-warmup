@@ -83,6 +83,7 @@ class AppConfig:
     mode: str = "scheduler"  # "scheduler" | "daemon"
     autostart_method: str = "task_scheduler"  # "task_scheduler" | "registry_tray"
     minimize_to_tray: bool = True
+    keep_pc_awake: bool = False
     limit_display_mode: str = "remaining"  # "remaining" (like Codex) | "used"
     show_emails_by_default: bool = False
     auto_refresh_min: int = 5
@@ -123,6 +124,7 @@ class AppConfig:
             "mode": self.mode,
             "autostart_method": self.autostart_method,
             "minimize_to_tray": self.minimize_to_tray,
+            "keep_pc_awake": self.keep_pc_awake,
             "limit_display_mode": self.limit_display_mode,
             "show_emails_by_default": self.show_emails_by_default,
             "auto_refresh_min": self.auto_refresh_min,
@@ -237,6 +239,7 @@ def load_config(config_path: pathlib.Path | None = None) -> AppConfig:
         "mode",
         "autostart_method",
         "minimize_to_tray",
+        "keep_pc_awake",
         "limit_display_mode",
         "show_emails_by_default",
         "auto_refresh_min",

@@ -451,6 +451,13 @@
 
     <div class="sidebar-footer">
       <div class="side-auto-row">
+        <span>Не усыплять ПК</span>
+        <label class="switch" title="Не переводить компьютер в спящий режим, пока открыта программа">
+          <input type="checkbox" id="sideAwakeSwitch" onchange="onKeepAwakeSwitch(this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="side-auto-row">
         <span>Автозапуск</span>
         <label class="switch" title="Автозапуск вместе с Windows">
           <input type="checkbox" id="sideAutoSwitch" onchange="onAutostartSwitch(this.checked)" />
@@ -537,8 +544,8 @@
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px">
             <div style="font-size:13.5px; font-weight:500">Очередь аккаунтов на ночь</div>
             <label class="switch-wrap" style="font-size:12px">
-              Не давать ПК уснуть
-              <span class="switch" style="transform:scale(0.88)"><input type="checkbox" id="relayKeepAwake" checked /><span class="slider"></span></span>
+              Не переводить ПК в спящий режим
+              <span class="switch" style="transform:scale(0.88)"><input type="checkbox" id="relayKeepAwake" onchange="onKeepAwakeSwitch(this.checked)" /><span class="slider"></span></span>
             </label>
           </div>
           <div class="q-list" id="relayQueueList"></div>
@@ -1080,8 +1087,17 @@
     document.getElementById('relayModel').value = rd.model_override || '';
     document.getElementById('relayEffort').value = rd.effort_override || '';
     document.getElementById('relayAutoReview').checked = rd.auto_review !== false;
-    document.getElementById('relayKeepAwake').checked = rd.keep_awake !== false;
+    const awakeOn = !!cfg.keep_pc_awake;
+    document.getElementById('sideAwakeSwitch').checked = awakeOn;
+    document.getElementById('relayKeepAwake').checked = awakeOn || rd.keep_awake !== false;
     updateRelayModeFields();
+  }
+
+  async function onKeepAwakeSwitch(enable) {
+    document.getElementById('sideAwakeSwitch').checked = !!enable;
+    document.getElementById('relayKeepAwake').checked = !!enable;
+    const res = await window.pywebview.api.set_keep_awake(!!enable);
+    if (res && res.message) toast(res.message, enable ? 'ok' : 'info');
   }
 
   function updateAutostartUI(info) {
