@@ -1,6 +1,7 @@
 # Runtime / personal state (never commit!)
 config.json
 state.json
+accounts_local.json
 warmup.lock
 logs/
 *.log

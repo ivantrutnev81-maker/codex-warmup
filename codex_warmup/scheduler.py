@@ -13,7 +13,7 @@ from .codex_client import RateLimitSnapshot, find_codex_exe, probe_rate_limits, 
 from .config import AppConfig
 from .notify import send_toast
 from .state import AccountState, StateStore
-from .switcher import SwitcherAccount, load_accounts
+from .switcher import SwitcherAccount, load_accounts, switch_active_account
 
 logger = logging.getLogger("codex_warmup.scheduler")
 
@@ -483,6 +483,36 @@ def run_cycle(
         )
 
     if not dry_run:
+        # Optional auto-switch to best account when active account is running low on 5h quota
+        if cfg.auto_switch_on_low_quota and len(accounts) > 1:
+            active_acc = next((a for a in accounts if a.is_active_in_switcher), None)
+            if active_acc:
+                act_st = store.get(active_acc.id, active_acc.label)
+                act_used = act_st.primary_used_percent
+                if act_used is not None and (100 - act_used) < cfg.auto_switch_threshold_percent:
+                    best = None
+                    best_rem = 100 - act_used
+                    for cand in accounts:
+                        if cand.id == active_acc.id or not cand.enabled:
+                            continue
+                        cst = store.get(cand.id, cand.label)
+                        if cst.paused or (cst.secondary_used_percent is not None and cst.secondary_used_percent >= 100):
+                            continue
+                        crem = 100 - (cst.primary_used_percent if cst.primary_used_percent is not None else 100)
+                        if crem > best_rem + 10:
+                            best_rem = crem
+                            best = cand
+                    if best is not None:
+                        ok, sw_msg = switch_active_account(
+                            cfg,
+                            best,
+                            restart_desktop=cfg.restart_codex_on_switch,
+                            codex_exe=codex_exe,
+                        )
+                        if ok:
+                            logger.info("Auto-switched active account on low quota: %s", sw_msg)
+                            send_toast(cfg, "Codex Warmup: автопереключение", sw_msg, is_error=False)
+
         store.save()
         if warmed_labels:
             send_toast(

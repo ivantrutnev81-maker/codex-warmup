@@ -20,7 +20,7 @@ from .config import AppConfig
 from .lock import FileLock
 from .notify import send_toast
 from .security import redact_text
-from .switcher import SwitcherAccount, load_accounts, sync_refreshed_tokens
+from .switcher import SwitcherAccount, load_accounts, switch_active_account, sync_refreshed_tokens
 
 logger = logging.getLogger("codex_warmup.relay")
 
@@ -134,34 +134,6 @@ def get_thread_updated_at(thread_id: str) -> int | None:
         return int(row[0]) if row and row[0] is not None else None
     except Exception:
         return None
-
-
-def switch_active_account(cfg: AppConfig, account: SwitcherAccount) -> None:
-    """Safely switch active Codex account in both ~/.codex/auth.json and ~/.codex-switcher/accounts.json."""
-    accounts_path = pathlib.Path(cfg.accounts_file)
-    lock_path = pathlib.Path(cfg.switcher_lock_file)
-    codex_auth_path = pathlib.Path(cfg.codex_auth_file)
-    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
-
-    with FileLock(lock_path, timeout_sec=15.0):
-        codex_auth_path.parent.mkdir(parents=True, exist_ok=True)
-        auth_payload = account.to_auth_json()
-        tmp_auth = codex_auth_path.with_suffix(".json.relay.tmp")
-        tmp_auth.write_text(json.dumps(auth_payload, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp_auth, codex_auth_path)
-
-        if accounts_path.exists():
-            raw = json.loads(accounts_path.read_text(encoding="utf-8"))
-            raw["active_account_id"] = account.id
-            for item in raw.get("accounts", []):
-                if item.get("id") == account.id:
-                    item["last_used_at"] = now_iso
-                    break
-            tmp_acc = accounts_path.with_suffix(".json.relay.tmp")
-            tmp_acc.write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            os.replace(tmp_acc, accounts_path)
-
-    logger.info("Switched active account to %s (%s)", account.label, account.id[:8])
 
 
 def _past_stop_time(stop_at_hhmm: str, started_at: datetime.datetime) -> bool:

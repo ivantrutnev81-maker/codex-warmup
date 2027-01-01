@@ -19,6 +19,7 @@ def get_app_dir() -> pathlib.Path:
 PROJECT_ROOT = get_app_dir()
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.json"
 DEFAULT_STATE_PATH = PROJECT_ROOT / "state.json"
+DEFAULT_LOCAL_ACCOUNTS_PATH = PROJECT_ROOT / "accounts_local.json"
 DEFAULT_LOG_PATH = PROJECT_ROOT / "logs" / "warmup.log"
 DEFAULT_LOCK_PATH = PROJECT_ROOT / "warmup.lock"
 
@@ -64,6 +65,7 @@ class RelayDefaultsConfig:
 @dataclass
 class AppConfig:
     accounts_file: str = str(pathlib.Path.home() / ".codex-switcher" / "accounts.json")
+    local_accounts_file: str = str(DEFAULT_LOCAL_ACCOUNTS_PATH)
     switcher_lock_file: str = str(pathlib.Path.home() / ".codex-switcher" / "provider-accounts.lock")
     codex_auth_file: str = str(pathlib.Path.home() / ".codex" / "auth.json")
     codex_exe: str = "auto"
@@ -86,6 +88,9 @@ class AppConfig:
     auto_refresh_min: int = 5
     skip_if_weekly_used_over: int = 98
     low_quota_alert_percent: int = 15
+    restart_codex_on_switch: bool = False
+    auto_switch_on_low_quota: bool = False
+    auto_switch_threshold_percent: int = 10
     auto_discover_accounts: bool = True
     accounts: dict[str, AccountOverride] = field(default_factory=dict)
     quiet_hours: QuietHoursConfig = field(default_factory=QuietHoursConfig)
@@ -100,6 +105,7 @@ class AppConfig:
     def to_dict(self) -> dict[str, Any]:
         return {
             "accounts_file": self.accounts_file,
+            "local_accounts_file": self.local_accounts_file,
             "switcher_lock_file": self.switcher_lock_file,
             "codex_auth_file": self.codex_auth_file,
             "codex_exe": self.codex_exe,
@@ -122,6 +128,9 @@ class AppConfig:
             "auto_refresh_min": self.auto_refresh_min,
             "skip_if_weekly_used_over": self.skip_if_weekly_used_over,
             "low_quota_alert_percent": self.low_quota_alert_percent,
+            "restart_codex_on_switch": self.restart_codex_on_switch,
+            "auto_switch_on_low_quota": self.auto_switch_on_low_quota,
+            "auto_switch_threshold_percent": self.auto_switch_threshold_percent,
             "auto_discover_accounts": self.auto_discover_accounts,
             "accounts": {
                 k: {"enabled": v.enabled, **({"label": v.label} if v.label else {})}
@@ -210,6 +219,7 @@ def load_config(config_path: pathlib.Path | None = None) -> AppConfig:
 
     scalar_fields = [
         "accounts_file",
+        "local_accounts_file",
         "switcher_lock_file",
         "codex_auth_file",
         "codex_exe",
@@ -232,6 +242,9 @@ def load_config(config_path: pathlib.Path | None = None) -> AppConfig:
         "auto_refresh_min",
         "skip_if_weekly_used_over",
         "low_quota_alert_percent",
+        "restart_codex_on_switch",
+        "auto_switch_on_low_quota",
+        "auto_switch_threshold_percent",
         "auto_discover_accounts",
         "log_max_bytes",
         "log_backup_count",

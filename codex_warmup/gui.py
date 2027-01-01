@@ -26,10 +26,19 @@ from .config import (
     save_config,
 )
 from .lock import FileLock, LockError
-from .relay import RelayConfig, RelayRunner, list_codex_threads, switch_active_account
+from .relay import RelayConfig, RelayRunner, list_codex_threads
 from .scheduler import is_primary_window_active, run_cycle
 from .state import StateStore
-from .switcher import SwitcherAccount, load_accounts
+from .switcher import (
+    SwitcherAccount,
+    add_account_via_codex_login,
+    import_current_codex_auth,
+    import_from_codex_switcher,
+    load_accounts,
+    remove_local_account,
+    restart_codex_desktop,
+    switch_active_account,
+)
 
 logger = logging.getLogger("codex_warmup.gui")
 
@@ -95,6 +104,7 @@ class WebApi:
             "masked_email": acc.masked_email,
             "alias": alias,
             "plan_type": acc.plan_type,
+            "source": acc.source,
             "is_active_in_switcher": acc.is_active_in_switcher,
             "enabled": acc.enabled,
             "window_active": active,
@@ -236,10 +246,66 @@ class WebApi:
             target = next((a for a in accs if a.id == account_id), None)
             if not target:
                 return {"ok": False, "message": "Аккаунт не найден."}
-            switch_active_account(cfg, target)
-            return {"ok": True, "message": f"Активный аккаунт переключён на {target.masked_email}"}
+            exe = None
+            try:
+                exe = find_codex_exe(cfg.codex_exe)
+            except Exception:
+                pass
+            ok, msg = switch_active_account(cfg, target, restart_desktop=cfg.restart_codex_on_switch, codex_exe=exe)
+            return {"ok": ok, "message": msg}
         except Exception as exc:
             return {"ok": False, "message": str(exc)}
+
+    def switch_to_best_account(self) -> dict[str, Any]:
+        """Probe all enabled accounts and switch active Codex account to the one with most remaining 5h quota."""
+        cfg = self._cfg()
+        try:
+            accs = load_accounts(cfg)
+            if not accs:
+                return {"ok": False, "message": "Нет доступных аккаунтов."}
+            exe = find_codex_exe(cfg.codex_exe)
+
+            def _score(acc: SwitcherAccount):
+                snap = probe_rate_limits(cfg, exe, acc)
+                if not snap.ok:
+                    return (-1, -1, acc)
+                s_used = snap.secondary.used_percent if snap.secondary else 0
+                if s_used >= 100:
+                    return (-1, -1, acc)
+                p_rem = max(0, 100 - (snap.primary.used_percent if snap.primary else 0))
+                s_rem = max(0, 100 - s_used)
+                return (p_rem, s_rem, acc)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(accs))) as pool:
+                scored = list(pool.map(_score, accs))
+            scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+            best_p, best_s, best_acc = scored[0]
+            if best_p < 0:
+                return {"ok": False, "message": "Нет свободных аккаунтов с доступным лимитом."}
+            if best_acc.is_active_in_switcher:
+                return {"ok": True, "message": f"Уже выбран лучший: {best_acc.masked_email} (5ч: {best_p}% ост.)"}
+            ok, msg = switch_active_account(cfg, best_acc, restart_desktop=cfg.restart_codex_on_switch, codex_exe=exe)
+            return {"ok": ok, "message": f"{msg} (5ч: {best_p}% ост., 7д: {best_s}% ост.)"}
+        except Exception as exc:
+            return {"ok": False, "message": str(exc)}
+
+    def restart_codex(self) -> dict[str, Any]:
+        cfg = self._cfg()
+        exe = None
+        try:
+            exe = find_codex_exe(cfg.codex_exe)
+        except Exception:
+            pass
+        ok, msg = restart_codex_desktop(exe)
+        return {"ok": ok, "message": msg}
+
+    def import_switcher(self) -> dict[str, Any]:
+        ok, msg = import_from_codex_switcher(self._cfg())
+        return {"ok": ok, "message": msg}
+
+    def import_current_auth(self) -> dict[str, Any]:
+        ok, msg = import_current_codex_auth(self._cfg())
+        return {"ok": ok, "message": msg}
 
     def resume_account(self, account_id: str) -> dict[str, Any]:
         cfg = self._cfg()
@@ -252,6 +318,20 @@ class WebApi:
         st.next_check_at = None
         store.save()
         return {"ok": True}
+
+    def add_account(self) -> dict[str, Any]:
+        cfg = self._cfg()
+        try:
+            exe = find_codex_exe(cfg.codex_exe)
+        except Exception as exc:
+            return {"ok": False, "message": str(exc)}
+        ok, msg = add_account_via_codex_login(cfg, exe)
+        return {"ok": ok, "message": msg}
+
+    def remove_account(self, account_id: str) -> dict[str, Any]:
+        cfg = self._cfg()
+        ok, msg = remove_local_account(cfg, account_id)
+        return {"ok": ok, "message": msg}
 
     def run_warmup(self, dry_run: bool = False, account_id: str | None = None) -> dict[str, Any]:
         cfg = self._cfg()
@@ -304,6 +384,9 @@ class WebApi:
             cfg.minimize_to_tray = bool(payload.get("minimize_to_tray", cfg.minimize_to_tray))
             cfg.show_emails_by_default = bool(payload.get("show_emails_by_default", cfg.show_emails_by_default))
             cfg.auto_refresh_min = max(0, int(payload.get("auto_refresh_min", cfg.auto_refresh_min)))
+            cfg.restart_codex_on_switch = bool(payload.get("restart_codex_on_switch", cfg.restart_codex_on_switch))
+            cfg.auto_switch_on_low_quota = bool(payload.get("auto_switch_on_low_quota", cfg.auto_switch_on_low_quota))
+            cfg.auto_switch_threshold_percent = min(50, max(1, int(payload.get("auto_switch_threshold_percent", cfg.auto_switch_threshold_percent))))
 
             qh = payload.get("quiet_hours") or {}
             cfg.quiet_hours.enabled = bool(qh.get("enabled", cfg.quiet_hours.enabled))
@@ -482,6 +565,12 @@ def _create_tray_icon(api: WebApi):
     def _warmup_now(icon=None, item=None):
         threading.Thread(target=lambda: api.run_warmup(dry_run=False, account_id=None), daemon=True).start()
 
+    def _switch_best(icon=None, item=None):
+        threading.Thread(target=lambda: api.switch_to_best_account(), daemon=True).start()
+
+    def _restart_codex(icon=None, item=None):
+        threading.Thread(target=lambda: api.restart_codex(), daemon=True).start()
+
     def _quit_app(icon=None, item=None):
         api._force_quit = True
         api._bg_stop.set()
@@ -500,7 +589,9 @@ def _create_tray_icon(api: WebApi):
 
     menu = pystray.Menu(
         pystray.MenuItem("Открыть Codex Warmup", _show_window, default=True),
+        pystray.MenuItem("Переключить на лучший аккаунт", _switch_best),
         pystray.MenuItem("Прогреть свободные сейчас", _warmup_now),
+        pystray.MenuItem("Перезапустить Codex Desktop", _restart_codex),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Выход", _quit_app),
     )

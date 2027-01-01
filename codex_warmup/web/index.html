@@ -471,6 +471,8 @@
       <div class="topbar-title" id="pageTitle">Аккаунты</div>
       <div class="topbar-right" id="topbarAccountsActions">
         <button class="btn btn-sm btn-ghost" id="btnToggleAllEmails" onclick="toggleRevealAllEmails()">👁 Почты</button>
+        <button class="btn btn-sm" id="btnBestAcc" onclick="switchToBest()" title="Переключиться на аккаунт с максимальным остатком 5ч лимита">Лучший</button>
+        <button class="btn btn-sm" id="btnAddAccount" onclick="addAccount()" title="Войти в новый аккаунт через официальный OpenAI логин">+ Добавить</button>
         <button class="btn btn-sm btn-white" id="btnRunNow" onclick="runWarmup(false, null)">Прогреть свободные</button>
       </div>
     </header>
@@ -620,6 +622,28 @@
 
           <div class="s-row">
             <div>
+              <div class="s-title">Перезапускать Codex Desktop при смене аккаунта</div>
+              <div class="s-desc">Чтобы открытый Codex сразу подхватил новый профиль</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setRestartOnSwitch" onchange="autoSaveSimpleSettings()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="s-row">
+            <div>
+              <div class="s-title">Автопереключение, если осталось мало лимита</div>
+              <div class="s-desc">Автоматически переключит на лучший свободный аккаунт, если на активном &lt; 10%</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="setAutoSwitchLow" onchange="autoSaveSimpleSettings()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="s-row">
+            <div>
               <div class="s-title">Не запускать окна ночью</div>
               <div class="s-desc">Пауза автопрогрева в тихие часы</div>
             </div>
@@ -721,9 +745,11 @@
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:16px; flex-wrap:wrap">
               <div style="display:flex; gap:6px; flex-wrap:wrap">
+                <button class="btn btn-sm" onclick="importFromSwitcher()">Импорт из Codex Switcher</button>
+                <button class="btn btn-sm" onclick="importCurrentAuth()">Сохранить текущий вход</button>
+                <button class="btn btn-sm" onclick="restartCodex()">Перезапустить Codex</button>
                 <button class="btn btn-sm" onclick="runWarmup(true, null)">Тест (Dry-Run)</button>
-                <button class="btn btn-sm" onclick="openFolder('app')">Папка программы</button>
-                <button class="btn btn-sm" onclick="openFolder('codex')">~/.codex</button>
+                <button class="btn btn-sm" onclick="openFolder('app')">Папка</button>
               </div>
               <button class="btn btn-sm btn-white" onclick="saveAllSettings()">Сохранить</button>
             </div>
@@ -887,7 +913,10 @@
     }
 
     if (!accs.length) {
-      cont.innerHTML = `<div class="card" style="text-align:center; padding:32px; color:var(--text-muted)">Аккаунты в Codex Switcher не найдены.</div>`;
+      cont.innerHTML = `<div class="card" style="text-align:center; padding:34px; color:var(--text-secondary)">
+        <div style="margin-bottom:12px">Аккаунты пока не добавлены.</div>
+        <button class="btn btn-white" onclick="addAccount()">+ Войти в аккаунт OpenAI</button>
+      </div>`;
       return;
     }
 
@@ -958,6 +987,7 @@
             </label>
             <div class="acc-btns">
               ${(acc.paused || acc.status === 'paused_auth') ? `<button class="btn btn-sm btn-white" onclick="resumeAccount('${acc.id}')">Снять паузу</button>` : ''}
+              ${acc.source === 'local' ? `<button class="btn btn-sm btn-ghost" onclick="removeAccount('${acc.id}')" title="Удалить локальный аккаунт">Удалить</button>` : ''}
               ${!acc.is_active_in_switcher ? `<button class="btn btn-sm btn-ghost" onclick="activateAccount('${acc.id}')">Переключиться</button>` : ''}
               <button class="btn btn-sm" ${state.busy ? 'disabled' : ''} onclick="runWarmup(false, '${acc.id}')">Прогреть</button>
             </div>
@@ -1014,6 +1044,8 @@
   }
 
   function populateSettings(cfg) {
+    document.getElementById('setRestartOnSwitch').checked = !!cfg.restart_codex_on_switch;
+    document.getElementById('setAutoSwitchLow').checked = !!cfg.auto_switch_on_low_quota;
     document.getElementById('setQhEnabled').checked = !!(cfg.quiet_hours && cfg.quiet_hours.enabled);
     document.getElementById('setQhStart').value = (cfg.quiet_hours && cfg.quiet_hours.start) || '23:00';
     document.getElementById('setQhEnd').value = (cfg.quiet_hours && cfg.quiet_hours.end) || '07:00';
@@ -1116,6 +1148,53 @@
     refreshAccounts(true);
   }
 
+  async function addAccount() {
+    if (state.busy) return;
+    setBusy(true);
+    toast('Открываю окно входа OpenAI в браузере...', 'info');
+    try {
+      const res = await window.pywebview.api.add_account();
+      toast(res.message, res.ok ? 'ok' : 'err');
+      if (res.ok) { setBusy(false); await refreshAccounts(true); return; }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeAccount(id) {
+    const res = await window.pywebview.api.remove_account(id);
+    toast(res.message, res.ok ? 'ok' : 'err');
+    if (res.ok) refreshAccounts(true);
+  }
+
+  async function switchToBest() {
+    if (state.busy) return;
+    setBusy(true);
+    toast('Ищу аккаунт с максимальным остатком...', 'info');
+    try {
+      const res = await window.pywebview.api.switch_to_best_account();
+      toast(res.message, res.ok ? 'ok' : 'err');
+      if (res.ok) { setBusy(false); await refreshAccounts(true); return; }
+    } finally { setBusy(false); }
+  }
+
+  async function restartCodex() {
+    const res = await window.pywebview.api.restart_codex();
+    toast(res.message, res.ok ? 'ok' : 'err');
+  }
+
+  async function importFromSwitcher() {
+    const res = await window.pywebview.api.import_switcher();
+    toast(res.message, res.ok ? 'ok' : 'err');
+    if (res.ok) refreshAccounts(true);
+  }
+
+  async function importCurrentAuth() {
+    const res = await window.pywebview.api.import_current_auth();
+    toast(res.message, res.ok ? 'ok' : 'err');
+    if (res.ok) refreshAccounts(true);
+  }
+
   async function runWarmup(dryRun, accountId) {
     if (state.busy) return;
     setBusy(true);
@@ -1146,6 +1225,8 @@
       skip_if_weekly_used_over: Math.min(100, Math.max(50, Number(document.getElementById('setWeeklyGuard').value || 98))),
       minimize_to_tray: document.getElementById('setMinimizeTray').checked,
       show_emails_by_default: document.getElementById('setShowEmails').checked,
+      restart_codex_on_switch: document.getElementById('setRestartOnSwitch').checked,
+      auto_switch_on_low_quota: document.getElementById('setAutoSwitchLow').checked,
       auto_refresh_min: state.config?.auto_refresh_min ?? 5,
       quiet_hours: {
         enabled: document.getElementById('setQhEnabled').checked,
